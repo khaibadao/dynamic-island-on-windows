@@ -4,10 +4,10 @@ name: Mac app
 # silicon + Intel), signed ad hoc, zipped. When mac/VERSION has a new number it
 # is published as a pre-release tagged mac-vX.Y.Z. It is never marked "latest",
 # so the Windows app's updater (which reads GitHub's "latest") never sees it.
+# GitHub's Mac machines are often out of capacity for this repo, so it only runs
+# when started by hand (Actions → Mac app → Run workflow). mac/build.sh builds it
+# on your own Mac instead.
 on:
-  push:
-    branches: [main]
-    paths: ['mac/**', '.github/workflows/mac.yml']
   workflow_dispatch:
 
 permissions:
