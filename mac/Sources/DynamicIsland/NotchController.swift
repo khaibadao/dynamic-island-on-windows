@@ -1,0 +1,100 @@
+import AppKit
+import SwiftUI
+import Combine
+
+/// A borderless panel that never takes focus by itself, on every Space and above full-screen apps.
+final class NotchPanel: NSPanel {
+    override var canBecomeKey: Bool { true }    // so the deadline box can be typed in
+    override var canBecomeMain: Bool { false }
+}
+
+/// Puts the island over the notch (or at the top centre of a screen without one) and
+/// opens it when the pointer reaches the notch, closes it when the pointer leaves.
+final class NotchController {
+    private let model: IslandModel
+    private let panel: NotchPanel
+    private var timer: Timer?
+    private var leftAt: Date?
+    private var cancellables = Set<AnyCancellable>()
+
+    /// The window is a fixed size; the island draws itself inside it at its current size.
+    static let windowSize = CGSize(width: 760, height: 420)
+
+    init(model: IslandModel) {
+        self.model = model
+        panel = NotchPanel(contentRect: NSRect(origin: .zero, size: Self.windowSize),
+                           styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.level = .mainMenu + 3
+        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        panel.isMovable = false
+        panel.ignoresMouseEvents = true
+
+        let host = NSHostingView(rootView: IslandView().environmentObject(model))
+        host.frame = NSRect(origin: .zero, size: Self.windowSize)
+        host.autoresizingMask = [.width, .height]
+        panel.contentView = host
+
+        place()
+        panel.orderFrontRegardless()
+
+        // Clicks go through to the menu bar unless the island is open
+        model.$expanded.sink { [weak self] open in
+            DispatchQueue.main.async {
+                self?.panel.ignoresMouseEvents = !open
+                if !open { self?.panel.resignKey() }
+            }
+        }.store(in: &cancellables)
+
+        // 20 times a second is plenty to notice the pointer, and costs nothing
+        timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in self?.watchPointer() }
+    }
+
+    /// The screen with a notch (built-in display), else the main one.
+    private var screen: NSScreen {
+        NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main ?? NSScreen.screens[0]
+    }
+
+    func place() {
+        let s = screen
+        // The notch's size: what's between the two menu-bar areas beside it
+        if let left = s.auxiliaryTopLeftArea, let right = s.auxiliaryTopRightArea, s.safeAreaInsets.top > 0 {
+            model.notchSize = CGSize(width: s.frame.width - left.width - right.width, height: s.safeAreaInsets.top)
+            model.hasNotch = true
+        } else {
+            model.notchSize = CGSize(width: 200, height: max(24, s.frame.maxY - s.visibleFrame.maxY))
+            model.hasNotch = false
+        }
+        let size = Self.windowSize
+        panel.setFrame(NSRect(x: s.frame.midX - size.width / 2, y: s.frame.maxY - size.height,
+                              width: size.width, height: size.height), display: true)
+    }
+
+    private func watchPointer() {
+        let p = NSEvent.mouseLocation
+        let s = screen
+        let top = s.frame.maxY
+        let cx = s.frame.midX
+
+        if !model.expanded {
+            // The notch itself (a little wider), from the very top of the screen
+            let w = model.collapsedWidth + 16
+            let h = model.notchSize.height + 6
+            let inZone = abs(p.x - cx) <= w / 2 && p.y >= top - h && p.y <= top + 1
+            if inZone { model.expanded = true; leftAt = nil }
+            return
+        }
+
+        // Open: stays while the pointer is over it, pinned, or something is being typed
+        let size = model.expandedSize
+        let over = abs(p.x - cx) <= size.width / 2 + 12 && p.y >= top - size.height - 12 && p.y <= top + 1
+        if over || model.pinned || model.typing { leftAt = nil; return }
+        if leftAt == nil { leftAt = Date() }
+        if let t = leftAt, Date().timeIntervalSince(t) > 0.35 {
+            model.expanded = false
+            leftAt = nil
+        }
+    }
+}

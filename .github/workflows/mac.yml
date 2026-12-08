@@ -1,0 +1,64 @@
+name: Mac app
+
+# Builds the Mac version (mac/) on a Mac: a universal DynamicIsland.app (Apple
+# silicon + Intel), signed ad hoc, zipped. When mac/VERSION has a new number it
+# is published as a pre-release tagged mac-vX.Y.Z. It is never marked "latest",
+# so the Windows app's updater (which reads GitHub's "latest") never sees it.
+on:
+  push:
+    branches: [main]
+    paths: ['mac/**', '.github/workflows/mac.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read version
+        id: ver
+        run: |
+          v=$(tr -d '[:space:]' < mac/VERSION)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "tag=mac-v$v" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/mac-v$v" >/dev/null; then echo "release=false" >> "$GITHUB_OUTPUT"; else echo "release=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Build
+        working-directory: mac
+        run: |
+          swift --version
+          swift build -c release --arch arm64 --arch x86_64
+
+      - name: Make the .app
+        working-directory: mac
+        run: |
+          APP=build/DynamicIsland.app
+          rm -rf build && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          cp .build/apple/Products/Release/DynamicIsland "$APP/Contents/MacOS/DynamicIsland"
+          sed "s/__VERSION__/${{ steps.ver.outputs.version }}/g" Support/Info.plist > "$APP/Contents/Info.plist"
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --verbose "$APP"
+          ditto -c -k --keepParent "$APP" build/DynamicIsland-mac.zip
+          ls -la build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DynamicIsland-mac
+          path: mac/build/DynamicIsland-mac.zip
+
+      - name: Publish
+        if: steps.ver.outputs.release == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: Dynamic Island cho Mac v${{ steps.ver.outputs.version }} (thử nghiệm)
+          prerelease: true
+          make_latest: false
+          body_path: mac/RELEASE_NOTES.md
+          files: mac/build/DynamicIsland-mac.zip
