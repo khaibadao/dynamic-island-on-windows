@@ -5,7 +5,7 @@ import AppKit
 /// The build machine makes them on every build so the look can be checked before shipping.
 @MainActor
 enum Snapshot {
-    static func render(to folder: URL) {
+    static func render(to folder: URL, only: String? = nil) {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let art = sampleArtwork()
 
@@ -62,6 +62,27 @@ enum Snapshot {
         ])
         scenes.append(("7-han-chot", dl))
 
+        // single pieces, to find what a Mac without a graphics chip can't draw
+        var parts: [(String, AnyView)] = [
+            ("p-cat", AnyView(CatHead(happy: true).frame(width: 60, height: 60))),
+            ("p-wave", AnyView(WavySeekBar(progress: 0.6, playing: true).frame(width: 300, height: 20))),
+            ("p-ambient", AnyView(AmbientBackdrop(palette: Palette.from(art), moving: false).frame(width: 600, height: 260))),
+            ("p-tree", AnyView(Tree(growth: 0.7).frame(width: 80, height: 80))),
+            ("p-slider", AnyView(ThinSlider(value: .constant(0.5)).frame(width: 120))),
+        ]
+        if only == "list" {
+            print((scenes.map(\.0) + parts.map(\.0)).joined(separator: " "))
+            return
+        }
+        if let only {
+            scenes = scenes.filter { $0.0 == only }
+            parts = parts.filter { $0.0 == only }
+        }
+        for (name, v) in parts {
+            if let png = draw(v.padding(10).background(Color.black)) {
+                try? png.write(to: folder.appendingPathComponent("\(name).png")); print("wrote \(name).png")
+            }
+        }
         for (name, m) in scenes {
             let view = ZStack(alignment: .top) {
                 Desktop()
@@ -88,7 +109,7 @@ enum Snapshot {
         Theme.noGPU = true
         let size = NotchController.windowSize
         let host = NSHostingView(rootView: view)
-        host.frame = CGRect(origin: .zero, size: size)
+        host.frame = CGRect(origin: .zero, size: host.fittingSize.width > 0 && host.fittingSize.width < size.width ? host.fittingSize : size)
         let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.contentView = host
         host.layoutSubtreeIfNeeded()

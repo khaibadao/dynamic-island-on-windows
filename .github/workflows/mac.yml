@@ -60,7 +60,12 @@ jobs:
       - name: Pictures of each state (sample data)
         working-directory: mac
         run: |
-          build/DynamicIsland.app/Contents/MacOS/DynamicIsland --snapshot "$PWD/build/snapshots"
+          BIN=build/DynamicIsland.app/Contents/MacOS/DynamicIsland
+          mkdir -p build/snapshots
+          # one picture per run, so a picture that can't be drawn doesn't stop the others
+          for s in $($BIN --snapshot "$PWD/build/snapshots" list); do
+            $BIN --snapshot "$PWD/build/snapshots" "$s" || echo "FAILED $s"
+          done
           ls -la build/snapshots
 
       - uses: actions/upload-artifact@v4

@@ -11,7 +11,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // `DynamicIsland --snapshot <folder>`: draw the island in its states to PNGs, then quit
         if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count {
             let dir = URL(fileURLWithPath: CommandLine.arguments[i + 1])
-            MainActor.assumeIsolated { Snapshot.render(to: dir) }
+            let only = i + 2 < CommandLine.arguments.count ? CommandLine.arguments[i + 2] : nil
+            MainActor.assumeIsolated { Snapshot.render(to: dir, only: only) }
             exit(0)
         }
         notch = NotchController(model: model)
