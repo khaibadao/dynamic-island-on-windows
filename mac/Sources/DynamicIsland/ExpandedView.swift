@@ -92,7 +92,7 @@ struct MusicTab: View {
         if let t = model.music.track {
             HStack(alignment: .center, spacing: 16) {
                 Artwork(image: model.music.artwork, size: 112)
-                    .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
+                    .softShadow(0.35, radius: 10, y: 4)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(t.title).font(Theme.font(15.5, .bold)).foregroundStyle(.white).lineLimit(1)
                     Text("\(t.artist) · \(t.appName)").font(Theme.font(12)).foregroundStyle(Theme.dim).lineLimit(1)
@@ -154,7 +154,7 @@ struct FocusTab: View {
     var body: some View {
         HStack(spacing: 18) {
             ZStack {
-                Circle().fill(Theme.focus.opacity(0.12)).blur(radius: 14)
+                Circle().fill(RadialGradient(colors: [Theme.focus.opacity(0.22), .clear], center: .center, startRadius: 0, endRadius: 70))
                 Circle().stroke(Color.white.opacity(0.08), lineWidth: 6)
                 Circle().trim(from: 0, to: CGFloat(f.running ? f.progress : 0))
                     .stroke(f.resting ? Theme.timer : Theme.focus, style: StrokeStyle(lineWidth: 6, lineCap: .round))

@@ -85,6 +85,7 @@ enum Snapshot {
         renderer.scale = 2
         return renderer.nsImage?.pngData()
         #else
+        Theme.noGPU = true
         let size = NotchController.windowSize
         let host = NSHostingView(rootView: view)
         host.frame = CGRect(origin: .zero, size: size)

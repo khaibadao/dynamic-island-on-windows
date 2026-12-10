@@ -38,8 +38,11 @@ struct AmbientBackdrop: View {
             let w = g.size.width, h = g.size.height
             ZStack {
                 Color.black
-                Circle().fill(palette.a).frame(width: w * 0.9, height: w * 0.9).blur(radius: 70).offset(x: -w * 0.28, y: -h * 0.35).opacity(0.85)
-                Circle().fill(palette.b).frame(width: w * 0.8, height: w * 0.8).blur(radius: 80).offset(x: w * 0.32, y: h * 0.45).opacity(0.8)
+                // soft colour pools (gradients rather than blurred shapes: same look, far cheaper)
+                RadialGradient(colors: [palette.a.opacity(0.85), palette.a.opacity(0.35), .clear], center: UnitPoint(x: 0.12, y: 0.0),
+                               startRadius: 0, endRadius: w * 0.62)
+                RadialGradient(colors: [palette.b.opacity(0.8), palette.b.opacity(0.3), .clear], center: UnitPoint(x: 0.9, y: 1.0),
+                               startRadius: 0, endRadius: w * 0.58)
                 LinearGradient(colors: [.black.opacity(0.05), .black.opacity(0.45)], startPoint: .top, endPoint: .bottom)
                 TimelineView(.animation(minimumInterval: 1 / 30, paused: !moving)) { ctx in
                     let t = ctx.date.timeIntervalSinceReferenceDate
@@ -64,7 +67,6 @@ struct AmbientBackdrop: View {
                         }
                     }
                 }
-                .blur(radius: 0.3)
             }
         }
         .animation(.easeInOut(duration: 0.8), value: palette)

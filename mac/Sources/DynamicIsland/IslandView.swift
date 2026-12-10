@@ -47,7 +47,7 @@ struct IslandView: View {
             .frame(width: size.width, height: size.height, alignment: .top)
             .clipShape(NotchShape(radius: radius))
             .overlay(NotchShape(radius: radius).stroke(Color.white.opacity(model.expanded ? 0.10 : 0), lineWidth: 1))
-            .shadow(color: .black.opacity(model.expanded ? 0.5 : 0), radius: 18, y: 8)
+            .softShadow(model.expanded ? 0.5 : 0, radius: 18, y: 8)
             .animation(.spring(response: 0.4, dampingFraction: 0.82), value: model.expanded)
             .animation(.spring(response: 0.4, dampingFraction: 0.82), value: model.alert)
             .animation(.spring(response: 0.4, dampingFraction: 0.82), value: model.collapsedWidth)

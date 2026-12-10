@@ -68,7 +68,7 @@ struct Switch: View {
     var body: some View {
         ZStack(alignment: on ? .trailing : .leading) {
             Capsule().fill(on ? tint : Color.white.opacity(0.22)).frame(width: 36, height: 21)
-            Circle().fill(.white).frame(width: 17, height: 17).padding(2).shadow(radius: 1, y: 0.5)
+            Circle().fill(.white).frame(width: 17, height: 17).padding(2).softShadow(0.3, radius: 1, y: 0.5)
         }
         .onTapGesture { withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { on.toggle() } }
     }
@@ -165,5 +165,16 @@ struct CatHead: View {
             }
             gc.fill(poly([(19, 17.2), (21, 17.2), (20, 18.3)]), with: .color(Theme.rgb(0xFF, 0x7F, 0x95)))
         }
+    }
+}
+
+extension Theme {
+    /// Set when drawing pictures on a Mac without a graphics chip, where shadows can't be drawn.
+    static var noGPU = false
+}
+
+extension View {
+    @ViewBuilder func softShadow(_ opacity: Double, radius: CGFloat, y: CGFloat) -> some View {
+        if Theme.noGPU { self } else { shadow(color: .black.opacity(opacity), radius: radius, y: y) }
     }
 }
