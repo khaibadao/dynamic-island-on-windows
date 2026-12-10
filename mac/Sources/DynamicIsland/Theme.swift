@@ -94,6 +94,13 @@ struct ThinSlider: View {
     }
 }
 
+/// A shape from a path-building closure. Used instead of Canvas, which needs a graphics
+/// chip to draw off-screen (GitHub's build Macs don't have one, and they take the pictures).
+struct Drawn: Shape {
+    let make: (CGRect) -> Path
+    func path(in rect: CGRect) -> Path { make(rect) }
+}
+
 /// The wavy seek bar of the Windows app: a gentle wave up to where the song is, flat after.
 struct WavySeekBar: View {
     var progress: Double
@@ -103,22 +110,29 @@ struct WavySeekBar: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 30, paused: !playing)) { ctx in
             let phase = ctx.date.timeIntervalSinceReferenceDate * 4
-            Canvas { gc, size in
-                let mid = size.height / 2
-                let x = size.width * min(1, max(0, progress))
-                var wave = Path()
-                wave.move(to: CGPoint(x: 0, y: mid))
-                var px: CGFloat = 0
-                while px <= x {
-                    wave.addLine(to: CGPoint(x: px, y: mid + 2.6 * sin(px / 4.2 - phase)))
-                    px += 1
+            let p = CGFloat(min(1, max(0, progress)))
+            ZStack {
+                Drawn { r in
+                    var rest = Path()
+                    rest.move(to: CGPoint(x: r.width * p + 4, y: r.midY))
+                    rest.addLine(to: CGPoint(x: r.width, y: r.midY))
+                    return rest
                 }
-                gc.stroke(wave, with: .color(tint), style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
-                var rest = Path()
-                rest.move(to: CGPoint(x: x + 4, y: mid))
-                rest.addLine(to: CGPoint(x: size.width, y: mid))
-                gc.stroke(rest, with: .color(.white.opacity(0.25)), style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
-                gc.fill(Path(ellipseIn: CGRect(x: x - 5, y: mid - 5, width: 10, height: 10)), with: .color(.white))
+                .stroke(Color.white.opacity(0.25), style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
+                Drawn { r in
+                    var wave = Path()
+                    let x = r.width * p
+                    wave.move(to: CGPoint(x: 0, y: r.midY + 2.6 * sin(-phase)))
+                    var px: CGFloat = 1
+                    while px <= x {
+                        wave.addLine(to: CGPoint(x: px, y: r.midY + 2.6 * sin(px / 4.2 - phase)))
+                        px += 1
+                    }
+                    return wave
+                }
+                .stroke(tint, style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
+                Drawn { r in Path(ellipseIn: CGRect(x: r.width * p - 5, y: r.midY - 5, width: 10, height: 10)) }
+                    .fill(Color.white)
             }
         }
         .frame(height: 14)
@@ -128,42 +142,50 @@ struct WavySeekBar: View {
 /// Mây's head, drawn from the same shapes as on Windows (40 × 40 units).
 struct CatHead: View {
     var happy = false
+
+    private static let fur = Theme.rgb(0xF5, 0xA6, 0x23), line = Theme.rgb(0xD9, 0x82, 0x2B), pink = Theme.rgb(0xFF, 0x9F, 0xB0)
+    private static let cream = Theme.rgb(0xFF, 0xE7, 0xB3), eye = Theme.rgb(0x2A, 0x1A, 0x10)
+
+    /// A path in the 40 × 40 drawing, scaled to the view.
+    private func unit(_ build: @escaping () -> Path) -> Drawn {
+        Drawn { r in
+            let s = min(r.width, r.height) / 40
+            return build().applying(CGAffineTransform(translationX: (r.width - 40 * s) / 2, y: (r.height - 40 * s) / 2).scaledBy(x: s, y: s))
+        }
+    }
+    private static func poly(_ pts: [(CGFloat, CGFloat)]) -> Path {
+        var p = Path(); p.move(to: CGPoint(x: pts[0].0, y: pts[0].1))
+        pts.dropFirst().forEach { p.addLine(to: CGPoint(x: $0.0, y: $0.1)) }
+        p.closeSubpath(); return p
+    }
+    private static func oval(_ cx: CGFloat, _ cy: CGFloat, _ rx: CGFloat, _ ry: CGFloat) -> Path {
+        Path(ellipseIn: CGRect(x: cx - rx, y: cy - ry, width: rx * 2, height: ry * 2))
+    }
+
     var body: some View {
-        Canvas { gc, size in
-            let s = min(size.width, size.height) / 40
-            gc.scaleBy(x: s, y: s)
-            let fur = Theme.rgb(0xF5, 0xA6, 0x23), line = Theme.rgb(0xD9, 0x82, 0x2B), pink = Theme.rgb(0xFF, 0x9F, 0xB0)
-            let cream = Theme.rgb(0xFF, 0xE7, 0xB3), eye = Theme.rgb(0x2A, 0x1A, 0x10)
-            func poly(_ pts: [(CGFloat, CGFloat)]) -> Path {
-                var p = Path(); p.move(to: CGPoint(x: pts[0].0, y: pts[0].1))
-                pts.dropFirst().forEach { p.addLine(to: CGPoint(x: $0.0, y: $0.1)) }
-                p.closeSubpath(); return p
-            }
-            func oval(_ cx: CGFloat, _ cy: CGFloat, _ rx: CGFloat, _ ry: CGFloat) -> Path {
-                Path(ellipseIn: CGRect(x: cx - rx, y: cy - ry, width: rx * 2, height: ry * 2))
-            }
-            for ear in [poly([(10.2, 11.5), (10.8, 2.2), (17.5, 7.2)]), poly([(29.8, 11.5), (29.2, 2.2), (22.5, 7.2)])] {
-                gc.fill(ear, with: .color(fur)); gc.stroke(ear, with: .color(line), lineWidth: 0.6)
-            }
-            gc.fill(poly([(11.8, 9), (12.1, 4.6), (15.3, 7.2)]), with: .color(pink))
-            gc.fill(poly([(28.2, 9), (27.9, 4.6), (24.7, 7.2)]), with: .color(pink))
-            let head = oval(20, 15, 11, 9.3)
-            gc.fill(head, with: .color(fur)); gc.stroke(head, with: .color(line), lineWidth: 0.6)
-            gc.fill(oval(20, 18.8, 4.8, 3.3), with: .color(cream))
-            gc.fill(oval(12.8, 18, 1.8, 1.1), with: .color(pink.opacity(0.5)))
-            gc.fill(oval(27.2, 18, 1.8, 1.1), with: .color(pink.opacity(0.5)))
+        let ears = unit { var p = Self.poly([(10.2, 11.5), (10.8, 2.2), (17.5, 7.2)]); p.addPath(Self.poly([(29.8, 11.5), (29.2, 2.2), (22.5, 7.2)])); return p }
+        let head = unit { Self.oval(20, 15, 11, 9.3) }
+        ZStack {
+            ears.fill(Self.fur)
+            ears.stroke(Self.line, lineWidth: 0.6)
+            unit { var p = Self.poly([(11.8, 9), (12.1, 4.6), (15.3, 7.2)]); p.addPath(Self.poly([(28.2, 9), (27.9, 4.6), (24.7, 7.2)])); return p }.fill(Self.pink)
+            head.fill(Self.fur)
+            head.stroke(Self.line, lineWidth: 0.6)
+            unit { Self.oval(20, 18.8, 4.8, 3.3) }.fill(Self.cream)
+            unit { var p = Self.oval(12.8, 18, 1.8, 1.1); p.addPath(Self.oval(27.2, 18, 1.8, 1.1)); return p }.fill(Self.pink.opacity(0.5))
             if happy {
-                var e = Path()
-                e.move(to: CGPoint(x: 14, y: 15)); e.addQuadCurve(to: CGPoint(x: 17.2, y: 15), control: CGPoint(x: 15.6, y: 12.4))
-                e.move(to: CGPoint(x: 22.8, y: 15)); e.addQuadCurve(to: CGPoint(x: 26, y: 15), control: CGPoint(x: 24.4, y: 12.4))
-                gc.stroke(e, with: .color(eye), style: StrokeStyle(lineWidth: 1.2, lineCap: .round))
+                unit {
+                    var e = Path()
+                    e.move(to: CGPoint(x: 14, y: 15)); e.addQuadCurve(to: CGPoint(x: 17.2, y: 15), control: CGPoint(x: 15.6, y: 12.4))
+                    e.move(to: CGPoint(x: 22.8, y: 15)); e.addQuadCurve(to: CGPoint(x: 26, y: 15), control: CGPoint(x: 24.4, y: 12.4))
+                    return e
+                }
+                .stroke(Self.eye, style: StrokeStyle(lineWidth: 1.2, lineCap: .round))
             } else {
-                gc.fill(oval(15.6, 14.4, 1.6, 2.1), with: .color(eye))
-                gc.fill(oval(24.4, 14.4, 1.6, 2.1), with: .color(eye))
-                gc.fill(oval(16.1, 13.6, 0.5, 0.5), with: .color(.white))
-                gc.fill(oval(24.9, 13.6, 0.5, 0.5), with: .color(.white))
+                unit { var p = Self.oval(15.6, 14.4, 1.6, 2.1); p.addPath(Self.oval(24.4, 14.4, 1.6, 2.1)); return p }.fill(Self.eye)
+                unit { var p = Self.oval(16.1, 13.6, 0.5, 0.5); p.addPath(Self.oval(24.9, 13.6, 0.5, 0.5)); return p }.fill(Color.white)
             }
-            gc.fill(poly([(19, 17.2), (21, 17.2), (20, 18.3)]), with: .color(Theme.rgb(0xFF, 0x7F, 0x95)))
+            unit { Self.poly([(19, 17.2), (21, 17.2), (20, 18.3)]) }.fill(Theme.rgb(0xFF, 0x7F, 0x95))
         }
     }
 }
