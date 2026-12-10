@@ -136,9 +136,10 @@ final class IslandModel: ObservableObject {
         var right: CGFloat = 0
         if led { right += 42 }
         if bars { right += 24 + (led ? 7 : 0) }
-        if cat && !catOnLeft { right += 28 }
+        let catW: CGFloat = 22 * catGrowth + 6     // she grows with every tree
+        if cat && !catOnLeft { right += catW }
         var left: CGFloat = 24
-        if cat && catOnLeft { left += 28 }
+        if cat && catOnLeft { left += catW }
         let side: CGFloat = max(left, right, 52)
         return side * 2 + 2 * 10 + 8
     }
