@@ -251,3 +251,19 @@ final class QuickTimerTests: XCTestCase {
         }
     }
 }
+
+final class LyricsTextTests: XCTestCase {
+    func testLrc() {
+        let l = LyricsText.parseLrc("[00:12.50]Một\n[00:05.00][01:00.00]Hai\n[ti:x]\n[00:20.00]作词: ai đó\n[00:30.00]")
+        XCTAssertEqual(l.map(\.text), ["Hai", "Một", "♪", "Hai"])
+        XCTAssertEqual(l[1].time, 12.5, accuracy: 0.001)
+    }
+    func testYoutubeTitleGuesses() {
+        let g = LyricsText.guesses(title: "JACK - J97 | LƯU NIÊN | Album Nhạc (Official MV)", artist: "JACK - J97")
+        XCTAssertTrue(g.contains { $0.0 == "LƯU NIÊN" }, "\(g)")
+        let h = LyricsText.guesses(title: "Thì Vui Biết Mấy (Official Music Video)", artist: "The Flob - Topic")
+        XCTAssertEqual(h.first?.0, "Thì Vui Biết Mấy")
+        XCTAssertEqual(h.first?.1, "The Flob")
+    }
+    func testNormalize() { XCTAssertEqual(LyricsText.normalize("Lưu Niên – Đi!"), "luuniendi") }
+}

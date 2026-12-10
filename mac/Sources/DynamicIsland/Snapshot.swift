@@ -52,6 +52,15 @@ enum Snapshot {
         dark.music.palette = Palette.from(darkArt)
         scenes.append(("3d-bia-toi", dark))
 
+        let lyr = model(); playing(lyr); lyr.expanded = true; lyr.tab = .music
+        scenes.append(("3e-loi-bai-hat", lyr))
+        let vol = model(); playing(vol); vol.pop = .volume(0.62, false)
+        scenes.append(("1b-am-luong", vol))
+        let hs = model(); hs.pop = .headset(name: "AirPods Pro của Khai", percent: 78, parts: 2, low: false)
+        scenes.append(("1c-tai-nghe", hs))
+        let tm = model(); tm.startQuickTimer(minutes: 15, label: "Nấu mì")
+        scenes.append(("1d-hen-gio", tm))
+
         let noMusic = model(); noMusic.expanded = true; noMusic.tab = .music; noMusic.moodOverride = .idle
         scenes.append(("4-mo-chua-co-nhac", noMusic))
 
@@ -132,6 +141,7 @@ enum Snapshot {
                 try? png.write(to: folder.appendingPathComponent("\(name).png")); print("wrote \(name).png")
             }
         }
+        if only == "3e-loi-bai-hat" { Store.shared.change { $0.lyricsOpen = true } }
         for (name, m) in scenes {
             AnimClock.fixed = times[name] ?? 2.0
             let view = ZStack(alignment: .top) {
@@ -140,7 +150,7 @@ enum Snapshot {
                 // the Mac's real notch (hardware), on top of everything
                 NotchShape(radius: 8).fill(Color.black).frame(width: m.notchSize.width, height: m.notchSize.height)
             }
-            .frame(width: NotchController.windowSize.width, height: 300, alignment: .top)
+            .frame(width: NotchController.windowSize.width, height: 440, alignment: .top)
             .clipped()
             // once so the panel can measure its tab, then for real
             _ = draw(view)

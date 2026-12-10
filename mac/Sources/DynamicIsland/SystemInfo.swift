@@ -42,8 +42,16 @@ enum SystemInfo {
     /// Pick an area; the picture goes to the clipboard (and so into Copy).
     static func screenshot() { run("/usr/sbin/screencapture", ["-i", "-c"]) }
 
-    /// Turns the screen off; with "require password immediately" on, that locks the Mac.
-    static func lock() { run("/usr/bin/pmset", ["displaysleepnow"]) }
+    /// Locks the Mac (the lock screen, like ⌃⌘Q); if that isn't available, turns the screen off.
+    static func lock() {
+        typealias LockFn = @convention(c) () -> Void
+        if let h = dlopen("/System/Library/PrivateFrameworks/login.framework/Versions/Current/login", RTLD_LAZY),
+           let sym = dlsym(h, "SACLockScreenImmediate") {
+            unsafeBitCast(sym, to: LockFn.self)()
+            return
+        }
+        run("/usr/bin/pmset", ["displaysleepnow"])
+    }
 
     private static func run(_ path: String, _ args: [String]) {
         let p = Process()

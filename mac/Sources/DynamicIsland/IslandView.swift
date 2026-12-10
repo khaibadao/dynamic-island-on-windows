@@ -1,4 +1,5 @@
 import SwiftUI
+import IslandCore
 
 /// The black shape hanging from the top: square top corners (they sit under the menu bar,
 /// against the real notch), round bottom ones.
@@ -94,26 +95,199 @@ struct IslandView: View {
 struct CollapsedView: View {
     @EnvironmentObject var model: IslandModel
 
+    /// iPhone-style, like the Windows pill: left the leaf (tree), stopwatch (timer) or the song's
+    /// cover; right the time left (tree green / timer orange), the sound bars and Mây.
     var body: some View {
-        HStack(spacing: 0) {
-            if (model.focus.running || model.focus.onBreak) {
-                Image(systemName: model.focus.onBreak ? "cup.and.saucer.fill" : "leaf.fill")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(model.focus.onBreak ? Theme.timer : Theme.focus)
-                    .frame(width: 24)
-                Spacer()
-                Text(clock(model.focus.onBreak ? model.focus.breakRemaining : model.focus.remaining)).font(Theme.digits(12)).foregroundStyle(.white)
-                MayPeek(mood: model.catMood, size: 22).padding(.leading, 6)
-            } else if let t = model.music.track {
-                Artwork(image: model.music.artwork, size: 22)
-                Spacer()
-                Bars(playing: t.playing, tint: model.music.palette.isNone ? .white : model.music.palette.accent.color)
-                    .frame(width: 18, height: 13)
-                MayPeek(mood: model.catMood, size: 22).padding(.leading, 6)
-            }
+        Group {
+            if let pop = model.pop { PopView(pop: pop) } else { rest }
         }
         .padding(.horizontal, 10)
         .frame(height: model.notchSize.height)
+    }
+
+    @ViewBuilder private var rest: some View {
+        let f = model.focus
+        let focus = f.running || f.onBreak
+        let timer = !focus ? model.quickTimer : nil
+        let playing = model.music.track?.playing == true
+        HStack(spacing: 0) {
+            if focus {
+                SwayingLeaf(onBreak: f.onBreak)
+            } else if timer != nil {
+                Image(systemName: "stopwatch.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.timer).frame(width: 24)
+            } else if model.music.track != nil {
+                Artwork(image: model.music.artwork, size: 22)
+            }
+            Spacer(minLength: 0)
+            if focus {
+                LedText(text: Self.mmss(f.onBreak ? f.breakRemaining : f.remaining), colour: f.onBreak ? Theme.timer : Theme.focus)
+            } else if let t = timer {
+                LedText(text: QuickTimer.format(t.end.timeIntervalSince(model.now)), colour: Theme.timer)
+            }
+            if playing {
+                Bars(playing: true, tint: barTint).frame(width: 24, height: 14).padding(.leading, focus || timer != nil ? 7 : 0)
+            }
+            if Store.shared.s.showCat && (focus || timer != nil || model.music.track != nil) {
+                MayPeek(mood: model.catMood, size: 22).padding(.leading, 6)
+            }
+        }
+    }
+
+    /// The sound bars take the song's colour (a little lighter), white without one.
+    private var barTint: Color {
+        let p = model.music.palette
+        return p.isNone ? .white : p.accent.mix(.white, 0.25).color
+    }
+
+    static func mmss(_ t: TimeInterval) -> String {
+        let s = max(0, Int(t.rounded(.up)))
+        return String(format: "%02d:%02d", s / 60, s % 60)
+    }
+}
+
+/// The leaf rocks a few degrees on its stem, like in a light breeze (Windows: SwayLeaf).
+struct SwayingLeaf: View {
+    let onBreak: Bool
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / 30)) { ctx in
+            let t = AnimClock.t(ctx.date).truncatingRemainder(dividingBy: 3.2)
+            Image(systemName: onBreak ? "cup.and.saucer.fill" : "leaf.fill")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(onBreak ? Theme.timer : Theme.focus)
+                .rotationEffect(.degrees(onBreak ? 0 : Self.angle(t)), anchor: .bottom)
+                .frame(width: 24)
+        }
+    }
+    /// Keyframes −7° at 0.9 s, 5° at 2.0 s, −2° at 2.7 s, 0 at 3.2 s (sine eased).
+    static func angle(_ t: Double) -> Double {
+        let keys: [(Double, Double)] = [(0, 0), (0.9, -7), (2.0, 5), (2.7, -2), (3.2, 0)]
+        for i in 1..<keys.count where t <= keys[i].0 {
+            let (t0, a0) = keys[i - 1], (t1, a1) = keys[i]
+            let k: Double = (t - t0) / (t1 - t0)
+            let e: Double = (1 - cos(Double.pi * k)) / 2
+            return a0 + (a1 - a0) * e
+        }
+        return 0
+    }
+}
+
+/// Volume, headset and charging, grown out of the pill for a moment.
+struct PopView: View {
+    let pop: PillPop
+    var body: some View {
+        switch pop {
+        case let .volume(v, muted):
+            HStack(spacing: 0) {
+                Image(systemName: muted || v < 0.005 ? "speaker.slash.fill" : v < 0.34 ? "speaker.wave.1.fill" : v < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill")
+                    .font(.system(size: 13)).foregroundStyle(.white).frame(width: 26, alignment: .leading)
+                Spacer(minLength: 0)
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.w(0x40))
+                        Capsule().fill(.white).frame(width: g.size.width * CGFloat(muted ? 0 : min(1, max(0, v))))
+                    }
+                }
+                .frame(width: 86, height: 4)
+                Text(muted ? "Tắt" : "\(Int((v * 100).rounded()))").font(.system(size: 11)).monospacedDigit().foregroundStyle(Color.w(0xCC))
+                    .frame(minWidth: 26, alignment: .trailing)
+            }
+        case let .headset(name, percent, parts, low):
+            let colour = percent <= 20 ? Color(hex: "#FF453A") : percent <= 50 ? Color(hex: "#FFB020") : Color(hex: "#34C759")
+            HStack(spacing: 0) {
+                Image(systemName: name.lowercased().contains("airpods") ? "airpodspro" : "headphones").font(.system(size: 15)).foregroundStyle(.white).padding(.trailing, 8)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(name).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                    Text(low ? "Pin yếu · nhớ sạc nhé" : parts >= 2 ? "Đã kết nối · \(parts) tai" : parts == 1 ? "Đã kết nối · 1 tai" : "Đã kết nối")
+                        .font(.system(size: 10.5)).foregroundStyle(low ? colour : Color.w(0xAA)).lineLimit(1)
+                }
+                .frame(maxWidth: 120, alignment: .leading)
+                Spacer(minLength: 0)
+                BatteryIcon(percent: percent, colour: colour)
+                Text("\(percent)%").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white).frame(minWidth: 30, alignment: .trailing).padding(.leading, 7)
+            }
+        case let .charging(percent, charging):
+            let colour = charging ? Color(hex: "#30D158") : percent <= 20 ? Color(hex: "#FF453A") : Color(hex: "#F2F2F2")
+            HStack(spacing: 0) {
+                Image(systemName: charging ? "battery.100percent.bolt" : "battery.50percent").font(.system(size: 15)).foregroundStyle(colour).padding(.trailing, 8)
+                Text(charging ? "Đang sạc" : "Đã rút sạc").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                Spacer(minLength: 0)
+                BatteryIcon(percent: percent, colour: colour)
+                Text("\(percent)%").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white).frame(minWidth: 30, alignment: .trailing).padding(.leading, 7)
+            }
+        }
+    }
+}
+
+/// The little battery drawn on Windows (24 × 12, a tip, a fill in the colour).
+struct BatteryIcon: View {
+    let percent: Int
+    let colour: Color
+    var body: some View {
+        HStack(spacing: 1) {
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 3).stroke(Color.w(0xCC), lineWidth: 1).frame(width: 21, height: 12)
+                RoundedRectangle(cornerRadius: 1.5).fill(colour).frame(width: max(1.5, 16 * CGFloat(percent) / 100), height: 7).padding(.leading, 2.5)
+            }
+            RoundedRectangle(cornerRadius: 1).fill(Color.w(0xCC)).frame(width: 2, height: 5)
+        }
+    }
+}
+
+/// Digits drawn like a seven-segment LED clock ("18:28"); unlit segments show faintly behind,
+/// every digit the same width. Port of the Windows LedClock.
+struct LedText: View {
+    let text: String
+    let colour: Color
+    var height: CGFloat = 13
+    var body: some View {
+        HStack(spacing: height * 0.16) {
+            ForEach(Array(text.enumerated()), id: \.offset) { _, ch in
+                if ch == ":" {
+                    VStack(spacing: height * 0.28) {
+                        Circle().fill(colour).frame(width: height * 0.14, height: height * 0.14)
+                        Circle().fill(colour).frame(width: height * 0.14, height: height * 0.14)
+                    }
+                    .frame(width: height * 0.2)
+                } else {
+                    SevenSeg(digit: Int(String(ch)) ?? -1, colour: colour).frame(width: height * 0.56, height: height)
+                }
+            }
+        }
+    }
+}
+
+private struct SevenSeg: View {
+    let digit: Int
+    let colour: Color
+    // segments a b c d e f g
+    static let lit: [[Bool]] = [
+        [true, true, true, true, true, true, false], [false, true, true, false, false, false, false],
+        [true, true, false, true, true, false, true], [true, true, true, true, false, false, true],
+        [false, true, true, false, false, true, true], [true, false, true, true, false, true, true],
+        [true, false, true, true, true, true, true], [true, true, true, false, false, false, false],
+        [true, true, true, true, true, true, true], [true, true, true, true, false, true, true],
+    ]
+    var body: some View {
+        GeometryReader { g in
+            let w = g.size.width, h = g.size.height, t = max(1.4, h * 0.13)
+            let on = digit >= 0 && digit <= 9 ? Self.lit[digit] : [Bool](repeating: false, count: 7)
+            let rects: [CGRect] = [
+                CGRect(x: t * 0.6, y: 0, width: w - t * 1.2, height: t),                  // a
+                CGRect(x: w - t, y: t * 0.6, width: t, height: h / 2 - t * 0.9),          // b
+                CGRect(x: w - t, y: h / 2 + t * 0.3, width: t, height: h / 2 - t * 0.9),  // c
+                CGRect(x: t * 0.6, y: h - t, width: w - t * 1.2, height: t),              // d
+                CGRect(x: 0, y: h / 2 + t * 0.3, width: t, height: h / 2 - t * 0.9),      // e
+                CGRect(x: 0, y: t * 0.6, width: t, height: h / 2 - t * 0.9),              // f
+                CGRect(x: t * 0.6, y: h / 2 - t / 2, width: w - t * 1.2, height: t),      // g
+            ]
+            ZStack(alignment: .topLeading) {
+                ForEach(0..<7, id: \.self) { i in
+                    RoundedRectangle(cornerRadius: t / 2).fill(colour.opacity(on[i] ? 1 : 0.12))
+                        .frame(width: rects[i].width, height: rects[i].height)
+                        .offset(x: rects[i].minX, y: rects[i].minY)
+                }
+            }
+        }
     }
 }
 
@@ -142,17 +316,20 @@ struct Artwork: View {
     }
 }
 
-/// Little equaliser bars, moving while music plays, in the song's colour.
+/// The sound bars (7, bass to treble), each rising and falling at its own speed (Windows:
+/// AnimateBars, 0.2–1.0 with 420–620 ms sine swings).
 struct Bars: View {
     let playing: Bool
     var tint: Color = .white
+    static let speeds: [Double] = [0.42, 0.56, 0.36, 0.50, 0.44, 0.62, 0.38]
+    static let rest: [Double] = [0.3, 0.55, 0.4, 0.7, 0.45, 0.6, 0.35]
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 20, paused: !playing)) { ctx in
-            let t = ctx.date.timeIntervalSinceReferenceDate
-            HStack(alignment: .center, spacing: 2) {
-                ForEach(0..<4) { i in
-                    let h = playing ? 0.3 + 0.7 * abs(sin(t * (2.3 + Double(i) * 0.8) + Double(i) * 1.3)) : 0.25
-                    Capsule().fill(tint).frame(width: 2.6).scaleEffect(x: 1, y: h, anchor: .center)
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !playing)) { ctx in
+            let t = AnimClock.t(ctx.date)
+            HStack(alignment: .center, spacing: 1.6) {
+                ForEach(0..<7, id: \.self) { i in
+                    Capsule().fill(tint).frame(width: 2)
+                        .scaleEffect(x: 1, y: CGFloat(playing ? AnimClock.swing(t, 0.2, 1.0, Self.speeds[i]) : Self.rest[i]), anchor: .center)
                 }
             }
         }

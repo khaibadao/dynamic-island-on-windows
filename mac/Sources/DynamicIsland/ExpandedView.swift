@@ -1,4 +1,6 @@
 import SwiftUI
+import AppKit
+import IslandCore
 
 /// Open: the Windows panel, measured from its XAML — 620 wide, padding 10·10·14·12, a 44 pt
 /// column on the left (Mây on top, the tab icons under her), the status row beside the notch,
@@ -55,14 +57,29 @@ struct ExpandedView: View {
                 }
                 .padding(.leading, 12)
             }
+            if let h = model.headsets.first {
+                HStack(spacing: 5) {
+                    Image(systemName: h.name.lowercased().contains("airpods") ? "airpodspro" : "headphones").font(.system(size: 12))
+                    Text(model.headsets.count == 1 ? "\(h.percent)%" : "\(h.percent)% +\(model.headsets.count - 1)").font(.system(size: 12)).monospacedDigit()
+                }
+                .foregroundStyle(Color.white.opacity(0.8))
+                .padding(.leading, 12)
+                .help(model.headsets.map { "\($0.name): \($0.percent)%" }.joined(separator: "\n"))
+            }
             Spacer(minLength: model.hasNotch ? model.notchSize.width + 16 : 12)
             HStack(spacing: 2) {
                 quick(model.pinned ? "pin.fill" : "pin", on: model.pinned, tint: Theme.timer,
                       help: model.pinned ? "Đang giữ im · bấm để thả" : "Giữ im Dynamic: bảng không tự đóng khi chuột rời đi") { model.pinned.toggle() }
+                quick("headphones", help: "Chuyển loa / tai nghe (đang: \(AudioDevices.currentName))") { model.nextOutput() }
                 quick(model.micMuted ? "mic.slash.fill" : "mic.fill", on: model.micMuted, tint: Theme.danger,
                       help: model.micMuted ? "Micro đang tắt · bấm để bật" : "Micro đang bật · bấm để tắt") { model.toggleMic() }
-                quick("camera.viewfinder", help: "Chụp một vùng màn hình (vào Copy)") { model.expanded = false; SystemInfo.screenshot() }
-                quick("lock.fill", help: "Tắt màn hình (khoá máy)") { SystemInfo.lock() }
+                quick(model.doNotDisturb ? "moon.fill" : "moon", on: model.doNotDisturb, tint: Color(hex: "#8E7CFF"),
+                      help: model.doNotDisturb ? "Không làm phiền: BẬT · tai thỏ không tự thả tin xuống" : "Không làm phiền: tắt") { model.toggleDnd() }
+                quick("camera.viewfinder", help: "Chụp một vùng màn hình (vào Copy)") {
+                    model.expanded = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { SystemInfo.screenshot() }
+                }
+                quick("lock.fill", help: "Khoá máy") { model.expanded = false; SystemInfo.lock() }
             }
         }
     }
@@ -103,12 +120,27 @@ struct MusicTab: View {
 
     var body: some View {
         if let t = model.music.track {
+            HStack(spacing: 0) {
+                player(t).frame(width: model.lyricsShown ? 560 : nil)
+                if model.lyricsShown { LyricsPane().frame(width: 300).padding(.leading, 4).padding(.trailing, 8).padding(.vertical, 8) }
+            }
+        } else {
+            VStack(spacing: 0) {
+                Image(systemName: "music.note").font(.system(size: 24)).foregroundStyle(Color.w(0x88))
+                    .frame(width: 56, height: 56).background(RoundedRectangle(cornerRadius: 16).fill(Color.w(0x1A))).padding(.top, 8)
+                Text("Chưa có nhạc đang phát").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Color.w(0xCC)).padding(.top, 10).padding(.bottom, 2)
+                Text("Mở Spotify, YouTube hay app nhạc bất kỳ, bài hát sẽ hiện ở đây").font(.system(size: 11.5)).foregroundStyle(Color.w(0x88)).padding(.bottom, 8)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    @ViewBuilder private func player(_ t: Track) -> some View {
             HStack(alignment: .center, spacing: 16) {
                 Artwork(image: model.music.artwork, size: 96, radius: 18)
                     .softShadow(0.45, radius: 9, y: 5)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(t.title).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
-                        .frame(height: 22, alignment: .leading)
+                    Marquee(text: t.title, font: .systemFont(ofSize: 16, weight: .semibold)).frame(height: 22)
                     (Text(t.artist.isEmpty ? "" : t.artist).foregroundColor(Color.white.opacity(0.8))
                      + Text(t.artist.isEmpty ? t.appName : " · \(t.appName)").foregroundColor(Color.white.opacity(0.53)))
                         .font(.system(size: 12.5)).lineLimit(1).padding(.top, 1)
@@ -137,6 +169,13 @@ struct MusicTab: View {
                             .help("Phát / Tạm dừng")
                             .padding(.horizontal, 4)
                         control("forward.fill", help: "Bài tiếp") { model.music.next() }
+                        Image(systemName: "quote.bubble").font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Store.shared.s.lyricsOpen ? Color.white : Color.w(0xBB))
+                            .frame(width: 34, height: 30)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(Store.shared.s.lyricsOpen ? Color.w(0x30) : .clear))
+                            .tap { withAnimation(.easeOut(duration: 0.26)) { Store.shared.change { $0.lyricsOpen.toggle() } } }
+                            .help("Lời bài hát")
+                            .padding(.leading, 4)
                         Spacer(minLength: 8)
                         HStack(spacing: 6) {
                             Image(systemName: model.volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill")
@@ -153,10 +192,6 @@ struct MusicTab: View {
             }
             .padding(.leading, 6).padding(.trailing, 8).padding(.vertical, 6)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        } else {
-            EmptyNote(symbol: "music.note", title: "Chưa có nhạc",
-                      text: "Phát nhạc ở bất kỳ đâu (Edge, Chrome, Safari, YouTube, Spotify, Apple Music…) là bài hát hiện ở đây.")
-        }
     }
 
     private func control(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {
@@ -180,4 +215,93 @@ struct EmptyNote: View {
 struct ContentHeightKey: PreferenceKey {
     static var defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+/// Long song names scroll from right to left (40 px a second, after 1.5 s), like on Windows.
+struct Marquee: View {
+    let text: String
+    let font: NSFont
+    var body: some View {
+        GeometryReader { g in
+            let full = (text as NSString).size(withAttributes: [.font: font]).width
+            if full <= g.size.width {
+                Text(text).font(Font(font)).foregroundStyle(.white).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                let gap = "          "
+                let cycle = ((text + gap) as NSString).size(withAttributes: [.font: font]).width
+                TimelineView(.animation(minimumInterval: 1 / 30)) { ctx in
+                    let t = max(0, AnimClock.t(ctx.date) - MarqueeClock.start(text))
+                    let x = t < 1.5 ? 0 : -((t - 1.5) * 40).truncatingRemainder(dividingBy: Double(cycle))
+                    Text(text + gap + text).font(Font(font)).foregroundStyle(.white).fixedSize().offset(x: CGFloat(x))
+                }
+                .frame(width: g.size.width, alignment: .leading)
+                .clipped()
+            }
+        }
+    }
+}
+
+/// When each title started showing (so a new song starts from the beginning).
+enum MarqueeClock {
+    private static var started: [String: TimeInterval] = [:]
+    static func start(_ text: String) -> TimeInterval {
+        if let s = started[text] { return s }
+        let now = AnimClock.t(Date())
+        if started.count > 20 { started.removeAll() }
+        started[text] = now
+        return now
+    }
+}
+
+/// Synced lyrics next to the player, like Spotify: the line being sung bright and kept in the
+/// middle, the rest dim; click a line to jump there. Plain lyrics are shown as text.
+struct LyricsPane: View {
+    @EnvironmentObject var model: IslandModel
+    @State private var lyrics: Lyrics?
+    @State private var key = ""
+
+    var body: some View {
+        let t = model.music.track
+        let k = "\(t?.title ?? "")|\(t?.artist ?? "")"
+        ZStack {
+            if let l = lyrics, !l.lines.isEmpty {
+                let pos = (t?.position ?? 0) + 0.25
+                let idx = l.synced ? (l.lines.lastIndex { $0.time <= pos } ?? -1) : -1
+                ScrollViewReader { proxy in
+                    ScrollView(showsIndicators: false) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            if !l.synced {
+                                Text("Lời không chạy theo nhạc").font(.system(size: 11)).foregroundStyle(Color.w(0x88)).padding(.bottom, 6)
+                            }
+                            ForEach(Array(l.lines.enumerated()), id: \.offset) { i, line in
+                                Text(line.text.isEmpty ? " " : line.text)
+                                    .font(.system(size: l.synced ? 15 : 13.5, weight: l.synced ? .semibold : .regular))
+                                    .foregroundStyle(l.synced ? (i == idx ? Color.white : Color.w(0x55)) : Color.w(0xDD))
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .padding(.vertical, l.synced ? 5 : 2)
+                                    .id(i)
+                                    .tap { if l.synced { model.music.seek(toSeconds: line.time) } }
+                                    .animation(.easeOut(duration: 0.25), value: idx)
+                            }
+                        }
+                        .padding(.horizontal, 6).padding(.vertical, 44)
+                    }
+                    .onChange(of: idx) { i in withAnimation(.easeOut(duration: 0.5)) { proxy.scrollTo(max(0, i), anchor: .center) } }
+                }
+                .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.18),
+                                             .init(color: .black, location: 0.82), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+            } else {
+                Text(lyrics == nil ? "Đang tìm lời bài hát…" : "Không tìm thấy lời bài hát")
+                    .font(.system(size: 13)).foregroundStyle(Color.w(0x99)).multilineTextAlignment(.center)
+            }
+        }
+        .frame(height: 112)
+        .task(id: k) {
+            guard let t, k != key else { return }
+            key = k
+            lyrics = nil
+            let found = await LyricsService.find(title: t.title, artist: t.artist, duration: t.duration)
+            if key == k { lyrics = found }
+        }
+    }
 }

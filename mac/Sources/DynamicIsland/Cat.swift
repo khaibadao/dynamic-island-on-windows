@@ -108,7 +108,9 @@ private struct Pose {
         func sw(_ t: TimeInterval, _ a: Double, _ b: Double, _ s: Double) -> Double { AnimClock.swing(t, a, b, s) }
         func blink(every: Double) -> Double {
             let ph = t.truncatingRemainder(dividingBy: every)
-            return ph < 0.16 ? 1 - 0.9 * (1 - abs(ph - 0.08) / 0.08) : 1
+            if ph >= 0.16 { return 1 }
+            let k: Double = 1 - abs(ph - 0.08) / 0.08
+            return 1 - 0.9 * k
         }
         func hop(_ height: Double) -> Double {           // QuadraticEase out, 240 ms each way
             let x = t.truncatingRemainder(dividingBy: 0.48) / 0.24

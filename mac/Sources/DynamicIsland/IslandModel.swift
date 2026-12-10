@@ -49,6 +49,13 @@ struct IslandAlert: Identifiable, Equatable {
     var treeDead = false
 }
 
+/// What grows out of the closed pill for a moment (Windows: VolumeView / HeadsetView).
+enum PillPop: Equatable {
+    case volume(Float, Bool)
+    case headset(name: String, percent: Int, parts: Int, low: Bool)
+    case charging(percent: Int, charging: Bool)
+}
+
 /// A quick countdown typed into Hạn chót ("15p nấu mì").
 struct QuickTimerState: Equatable {
     let minutes: Int
@@ -78,6 +85,10 @@ final class IslandModel: ObservableObject {
     /// The small floating card while a tree grows.
     var focusWidget: FocusWidget?
     @Published var quickTimer: QuickTimerState?
+    @Published var pop: PillPop?
+    @Published var headsets: [DeviceWatcher.Headset] = []
+    let devices = DeviceWatcher()
+    private var popTimer: Timer?
     /// Trồng cây's view: plant | pick | stats | deep.
     @Published var focusView = "plant"
     /// ⌃⌥N: Hạn chót opens with the cursor in the box.
@@ -93,8 +104,22 @@ final class IslandModel: ObservableObject {
 
     /// Closed: the notch, a little wider when there's something to show beside it.
     var collapsedWidth: CGFloat {
-        notchSize.width + (alert != nil ? 280 : (music.track != nil || focus.running || focus.onBreak || quickTimer != nil) ? 124 : 0)
+        if pop != nil { return notchSize.width + popExtra }
+        let busy: Bool = music.track != nil || focus.running || focus.onBreak || quickTimer != nil
+        return notchSize.width + (alert != nil ? 280 : busy ? 124 : 0)
     }
+
+    private var popExtra: CGFloat {
+        switch pop {
+        case .volume: return 230
+        case .headset: return 330
+        case .charging: return 230
+        case nil: return 0
+        }
+    }
+
+    /// Lyrics open: the panel widens and splits, player left, lyrics right (Windows: 920 wide).
+    var lyricsShown: Bool { Store.shared.s.lyricsOpen && tab == .music && music.track != nil }
 
     /// The status row shares the notch's band at the top of the screen.
     var headerHeight: CGFloat { max(30, notchSize.height) }
@@ -103,7 +128,11 @@ final class IslandModel: ObservableObject {
     static let maxContentHeight: CGFloat = 330
     /// Windows: 620 wide; height = padding 10 + status row + 6 + content + 12. On a Mac the
     /// status row is the notch band, so the top padding is part of it.
-    var expandedSize: CGSize { CGSize(width: 620, height: headerHeight + 6 + min(Self.maxContentHeight, max(Self.minContentHeight, contentHeight)) + 12) }
+    var expandedSize: CGSize {
+        let content: CGFloat = min(Self.maxContentHeight, max(Self.minContentHeight, contentHeight))
+        let h: CGFloat = headerHeight + 6 + content + 12
+        return CGSize(width: lyricsShown ? 920 : 620, height: h)
+    }
 
     /// What Mây is doing, picked like on Windows: worried about a deadline within the hour,
     /// stretching on a Pomodoro break, reading during a round, sitting by the tree, dancing
@@ -215,6 +244,17 @@ final class IslandModel: ObservableObject {
         }
         deadlines.start()
         schedule.start()
+        AudioDevices.watch { [weak self] v, m in self?.volumeChanged(v, m) }
+        devices.onHeadsets = { [weak self] list in self?.headsets = list }
+        devices.onConnected = { [weak self] h, low in self?.showPop(.headset(name: h.name, percent: h.percent, parts: h.parts, low: low), seconds: 4) }
+        devices.onPlugged = { [weak self] p, c in
+            self?.battery = SystemInfo.battery()
+            self?.showPop(.charging(percent: p, charging: c), seconds: 2.5)
+        }
+        devices.onLow = { [weak self] p, left in
+            self?.alert(title: "Pin yếu", subtitle: "Còn \(p)%\(left) · hãy cắm sạc", symbol: "battery.25percent", tint: Color(hex: "#FF453A"), bypassDnd: true)
+        }
+        devices.start()
         HotKey.register(keyCode: 45 /* N */, control: true, option: true) { [weak self] in self?.openQuickNote() }
         music.onTrackChange = { [weak self] t in
             guard let self, !self.expanded else { return }
@@ -306,5 +346,48 @@ final class IslandModel: ObservableObject {
         alert(title: minutes > 0 ? "Tuần này của bạn" : "Tuần này chưa trồng cây nào",
               subtitle: parts.isEmpty ? "Tuần sau thử một vòng Pomodoro nhé, Mây chờ đó!" : parts.joined(separator: " · "),
               symbol: "chart.bar.fill", tint: Theme.focus, tab: .focus)
+    }
+
+    // ── Things that grow out of the pill ──
+    private var lastVolume: (Float, Bool)?
+    private func volumeChanged(_ v: Float, _ m: Bool) {
+        defer { lastVolume = (v, m) }
+        guard let last = lastVolume, abs(last.0 - v) > 0.001 || last.1 != m else { return }
+        volume = Int((v * 100).rounded())
+        if expanded { return }
+        showPop(.volume(v, m), seconds: 1.6)
+    }
+
+    func showPop(_ p: PillPop, seconds: Double) {
+        if expanded { return }
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.72)) { pop = p }
+        popTimer?.invalidate()
+        popTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
+            withAnimation(.easeIn(duration: 0.22)) { self?.pop = nil }
+        }
+    }
+
+    // ── Quick buttons ──
+    var doNotDisturb: Bool { Store.shared.s.doNotDisturb }
+    func toggleDnd() { Store.shared.change { $0.doNotDisturb.toggle() } }
+
+    /// One click: the next speakers / headphones.
+    func nextOutput() {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let list = AudioDevices.outputs()
+            let name = list.count >= 2 ? AudioDevices.next() : nil
+            let next = list.first { $0.name == name }
+            DispatchQueue.main.async {
+                if list.count < 2 {
+                    self.alert(title: "Chỉ có một loa", subtitle: "Cắm tai nghe hoặc kết nối Bluetooth rồi bấm lại nhé", symbol: "speaker.wave.2.fill", bypassDnd: true)
+                } else if let name {
+                    let low = name.lowercased()
+                    let phones = next?.isBluetooth == true || low.contains("airpods") || low.contains("headphone") || low.contains("tai nghe")
+                    self.alert(title: phones ? "Đã chuyển sang tai nghe" : "Đã chuyển sang loa", subtitle: name,
+                               symbol: phones ? "headphones" : "hifispeaker.fill", bypassDnd: true)
+                }
+                self.objectWillChange.send()
+            }
+        }
     }
 }

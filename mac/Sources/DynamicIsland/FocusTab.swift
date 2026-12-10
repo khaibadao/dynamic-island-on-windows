@@ -372,18 +372,23 @@ struct TimeRuler: View {
 /// The ruler's ticks (fading towards both ends; a longer one every 30 minutes).
 private struct Canvasless: View {
     let w: CGFloat, h: CGFloat, offset: Double, min: Int, max: Int, step: CGFloat
+
+    @ViewBuilder private func tick(_ m: Int) -> some View {
+        let x: CGFloat = w / 2 + CGFloat((Double(m) - offset) / 5) * step
+        if x >= -2 && x <= w + 2 {
+            let big: Bool = m % 30 == 0
+            let height: CGFloat = big ? 14 : 7
+            let width: CGFloat = big ? 2 : 1.6
+            let edge: Double = Double(Swift.min(x, w - x) / 40)
+            Rectangle().fill(Color.white.opacity(big ? 0xC0 / 255.0 : 0x60 / 255.0))
+                .frame(width: width, height: height)
+                .offset(x: x - width / 2, y: h - 6 - height)
+                .opacity(Swift.min(1, Swift.max(0, edge)))
+        }
+    }
     var body: some View {
         ZStack(alignment: .topLeading) {
-            ForEach(Array(stride(from: min, through: max, by: 5)), id: \.self) { m in
-                let x = w / 2 + CGFloat((Double(m) - offset) / 5) * step
-                if x >= -2 && x <= w + 2 {
-                    let big = m % 30 == 0
-                    Rectangle().fill(Color.white.opacity(big ? 0xC0 / 255.0 : 0x60 / 255.0))
-                        .frame(width: big ? 2 : 1.6, height: big ? 14 : 7)
-                        .offset(x: x - (big ? 1 : 0.8), y: h - 6 - (big ? 14 : 7))
-                        .opacity(Swift.min(1, Swift.max(0, Double(Swift.min(x, w - x) / 40))))
-                }
-            }
+            ForEach(Array(stride(from: min, through: max, by: 5)), id: \.self) { m in tick(m) }
         }
         .frame(width: w, height: h, alignment: .topLeading)
     }

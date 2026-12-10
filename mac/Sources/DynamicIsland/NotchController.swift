@@ -24,7 +24,7 @@ final class NotchController {
     private var cancellables = Set<AnyCancellable>()
 
     /// The window is a fixed size; the island draws itself inside it at its current size.
-    static let windowSize = CGSize(width: 760, height: 460)
+    static let windowSize = CGSize(width: 980, height: 460)
 
     init(model: IslandModel) {
         self.model = model

@@ -205,8 +205,13 @@ final class MusicService: ObservableObject {
 
     /// Jump to a point in the song (0…1 of its length).
     func seek(to fraction: Double) {
-        guard var t = track, t.duration > 0 else { return }
-        let seconds = t.duration * min(1, max(0, fraction))
+        guard let t = track, t.duration > 0 else { return }
+        seek(toSeconds: t.duration * min(1, max(0, fraction)))
+    }
+
+    func seek(toSeconds s: Double) {
+        guard var t = track else { return }
+        let seconds = t.duration > 0 ? min(t.duration, max(0, s)) : max(0, s)
         if viaAdapter {
             adapterRun(["seek", String(Int(seconds * 1_000_000))])
         } else {
