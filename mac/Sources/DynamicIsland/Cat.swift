@@ -105,7 +105,7 @@ private struct Pose {
 
     static func at(_ t: TimeInterval, _ mood: CatMood) -> Pose {
         var p = Pose()
-        let sw = AnimClock.swing
+        func sw(_ t: TimeInterval, _ a: Double, _ b: Double, _ s: Double) -> Double { AnimClock.swing(t, a, b, s) }
         func blink(every: Double) -> Double {
             let ph = t.truncatingRemainder(dividingBy: every)
             return ph < 0.16 ? 1 - 0.9 * (1 - abs(ph - 0.08) / 0.08) : 1
