@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Metal
 
 /// Pictures of the island in its states, with sample data, drawn without a screen.
 /// The build machine makes them on every build so the look can be checked before shipping.
@@ -68,15 +69,33 @@ enum Snapshot {
                 IslandView().environmentObject(m)
             }
             .frame(width: NotchController.windowSize.width, height: NotchController.windowSize.height)
-            let renderer = ImageRenderer(content: view)
-            renderer.scale = 2
-            if let img = renderer.nsImage, let png = img.pngData() {
+            if let png = draw(view) {
                 try? png.write(to: folder.appendingPathComponent("\(name).png"))
                 print("wrote \(name).png")
             } else {
                 print("could not draw \(name)")
             }
         }
+    }
+
+    /// With a graphics chip, SwiftUI draws it itself; on Macs without one (GitHub's Intel
+    /// machines) the view is put in an off-screen window and AppKit draws it instead.
+    static func draw<V: View>(_ view: V) -> Data? {
+        if MTLCreateSystemDefaultDevice() != nil {
+            let renderer = ImageRenderer(content: view)
+            renderer.scale = 2
+            return renderer.nsImage?.pngData()
+        }
+        let size = NotchController.windowSize
+        let host = NSHostingView(rootView: view)
+        host.frame = CGRect(origin: .zero, size: size)
+        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return nil }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        return rep.representation(using: .png, properties: [:])
     }
 
     /// A stand-in album cover: warm colours with a few shapes, like a real one.
