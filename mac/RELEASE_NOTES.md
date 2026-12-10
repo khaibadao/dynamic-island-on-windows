@@ -1,19 +1,24 @@
-## Dynamic Island cho Mac — bản thử nghiệm
+## Dynamic Island cho Mac 0.2.0-beta.1 — giao diện mới giống bản Windows
 
-Tai thỏ thật của MacBook giờ biết làm việc: đưa chuột lên tai thỏ để mở.
+Đưa chuột lên tai thỏ để mở.
 
-- **Nhạc**: bài đang phát trong Spotify / Apple Music, ảnh bìa, thanh thời gian, nút phát / dừng / chuyển bài; đổi bài thì tai thỏ báo
-- **Trồng cây**: hẹn giờ tập trung tự do (5–180 phút) hoặc Pomodoro (25·5, 45·10, 50·10, 90·20, 4 phiên); đếm ngược hiện ngay cạnh tai thỏ
-- **Copy**: 40 thứ copy gần nhất (chữ và ảnh), bấm để copy lại, kéo ra chỗ khác được; bỏ qua mật khẩu từ trình quản lý mật khẩu
-- **Hạn chót**: gõ "Nộp báo cáo 15/12 17h" hay "Thi PE mai 7h30", được nhắc trước 1 ngày, 1 giờ và lúc đến hạn
-- 📌 Giữ im Dynamic, mở cùng máy (tắt được ở biểu tượng trên thanh menu)
+**Mới trong bản này**
+- Bảng mở ra kiểu bản Windows: hàng trên hai bên tai thỏ (mèo Mây, giờ 24h, % pin · ghim, micro, chụp vùng màn hình, tắt màn hình), cột icon tab màu bên trái
+- Nền lấy màu theo bìa bài hát, có nốt nhạc ♪ trôi và ✦ lấp lánh
+- Tab Nhạc mới: bìa to, thanh tua dạng sóng, nút phát tròn trắng, chỉnh âm lượng có số
+- Khi đóng: bìa nhạc bên trái tai thỏ, sóng nhạc theo màu bài hát bên phải
+- Copy và Hạn chót đổi sang kiểu thẻ, ngày giờ tiếng Việt
 
-Cài: mở **Terminal**, dán cả đoạn rồi Enter:
+**Chưa có (đang làm tiếp)**
+- Nhạc từ Edge / Chrome / YouTube: hiện vẫn chỉ Spotify và Apple Music
+- Trồng cây đầy đủ (12 loại cây, vườn, thống kê): tab hiện tại còn là bản tạm
+- Lịch học từ Google Sheet, Mây đổi tâm trạng, tự cập nhật
+- Tab Thông báo: macOS không cho app đọc thông báo của app khác
+
+**Cài / cập nhật**: mở **Terminal**, dán cả đoạn rồi Enter:
 
 ```
-curl -L -o /tmp/di.zip https://github.com/khaibadao/dynamic-island-on-windows/releases/download/mac-v0.1.0/DynamicIsland-mac.zip && ditto -x -k /tmp/di.zip /Applications && open /Applications/DynamicIsland.app
+pkill -x DynamicIsland; curl -L -o /tmp/di.zip https://github.com/khaibadao/dynamic-island-on-windows/releases/download/mac-v0.2.0-beta.1/DynamicIsland-mac.zip && rm -rf /Applications/DynamicIsland.app && ditto -x -k /tmp/di.zip /Applications && open /Applications/DynamicIsland.app
 ```
 
-Lần đầu bấm phát nhạc, macOS hỏi cho phép điều khiển Spotify / Music: bấm **OK**.
-
-Chưa có trên Mac (macOS không cho app đọc thông báo của app khác): tab Thông báo, Lịch học từ Google Sheet, mèo Mây.
+Lần đầu bấm phát nhạc hoặc chỉnh âm lượng, macOS hỏi cho phép điều khiển: bấm **OK**.
