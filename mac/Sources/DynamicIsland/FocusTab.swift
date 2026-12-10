@@ -300,7 +300,7 @@ struct FocusTab: View {
                 Land(sessions: sessions).frame(height: 150).frame(maxWidth: .infinity)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(unit).font(.system(size: 10)).foregroundStyle(Color.w(0x88))
-                    Bars(values: values, labels: labels).frame(height: 130)
+                    MinuteBars(values: values, labels: labels).frame(height: 130)
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -390,7 +390,7 @@ private struct Canvasless: View {
 }
 
 /// Bar chart of minutes (green bars, faint empty ones), with labels under some.
-private struct Bars: View {
+private struct MinuteBars: View {
     let values: [Int]
     let labels: [Int: String]
     var body: some View {

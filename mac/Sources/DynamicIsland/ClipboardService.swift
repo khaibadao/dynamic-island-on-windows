@@ -75,7 +75,7 @@ final class ClipboardService: ObservableObject {
         } else if !Store.inMemory, let old = UserDefaults.standard.data(forKey: "clipboardItems"),
                   let saved = try? JSONDecoder().decode([OldItem].self, from: old) {
             // texts kept by version 0.1 / 0.2
-            all = saved.compactMap { $0.text.map { ClipItem(time: $0.date, text: $0) } }
+            all = saved.compactMap { o in o.text.map { ClipItem(time: o.date, text: $0) } }
             UserDefaults.standard.removeObject(forKey: "clipboardItems")
             save()
         }
