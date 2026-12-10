@@ -200,3 +200,16 @@ extension View {
         if Theme.noGPU { self } else { shadow(color: .black.opacity(opacity), radius: radius, y: y) }
     }
 }
+
+/// Vietnamese date and time text, 24-hour, like the Windows app.
+enum VN {
+    static let locale = Locale(identifier: "vi_VN")
+    private static func make(_ f: String) -> DateFormatter {
+        let d = DateFormatter(); d.locale = locale; d.dateFormat = f; return d
+    }
+    static let time = make("HH:mm")
+    static let day: DateFormatter = {
+        let d = make("HH:mm · EEEE dd/MM")
+        return d
+    }()
+}

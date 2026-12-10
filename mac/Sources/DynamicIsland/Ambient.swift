@@ -44,6 +44,7 @@ struct AmbientBackdrop: View {
                 RadialGradient(colors: [palette.b.opacity(0.8), palette.b.opacity(0.3), .clear], center: UnitPoint(x: 0.9, y: 1.0),
                                startRadius: 0, endRadius: w * 0.58)
                 LinearGradient(colors: [.black.opacity(0.05), .black.opacity(0.45)], startPoint: .top, endPoint: .bottom)
+                if palette != .none {
                 TimelineView(.animation(minimumInterval: 1 / 30, paused: !moving)) { ctx in
                     let t = ctx.date.timeIntervalSinceReferenceDate
                     ZStack(alignment: .topLeading) {
@@ -66,6 +67,7 @@ struct AmbientBackdrop: View {
                         }
                     }
                     .frame(width: w, height: h)
+                }
                 }
             }
         }

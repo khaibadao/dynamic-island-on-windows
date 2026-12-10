@@ -54,7 +54,7 @@ enum Snapshot {
         scenes.append(("6-copy", clip))
 
         let dl = model(); dl.expanded = true; dl.tab = .deadlines
-        let now = Date()
+        let now = dl.now
         dl.deadlines.preview([
             Deadline(title: "Nộp báo cáo PRO192", due: now.addingTimeInterval(50 * 60)),
             Deadline(title: "Thi PE NWC204", due: now.addingTimeInterval(20 * 3600)),
@@ -87,8 +87,11 @@ enum Snapshot {
             let view = ZStack(alignment: .top) {
                 Desktop()
                 IslandView().environmentObject(m)
+                // the Mac's real notch (hardware), on top of everything
+                NotchShape(radius: 8).fill(Color.black).frame(width: m.notchSize.width, height: m.notchSize.height)
             }
-            .frame(width: NotchController.windowSize.width, height: NotchController.windowSize.height)
+            .frame(width: NotchController.windowSize.width, height: 300, alignment: .top)
+            .clipped()
             if let png = draw(view) {
                 try? png.write(to: folder.appendingPathComponent("\(name).png"))
                 print("wrote \(name).png")
@@ -109,12 +112,16 @@ enum Snapshot {
         Theme.noGPU = true
         let size = NotchController.windowSize
         let host = NSHostingView(rootView: view)
-        host.frame = CGRect(origin: .zero, size: host.fittingSize.width > 0 && host.fittingSize.width < size.width ? host.fittingSize : size)
+        let fit = host.fittingSize
+        host.frame = CGRect(origin: .zero, size: fit.width > 0 && fit.height > 0 ? CGSize(width: min(fit.width, size.width), height: min(fit.height, size.height)) : size)
         let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.contentView = host
         host.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return nil }
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(host.bounds.width * 2), pixelsHigh: Int(host.bounds.height * 2),
+                                         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
+        rep.size = host.bounds.size
         host.cacheDisplay(in: host.bounds, to: rep)
         return rep.representation(using: .png, properties: [:])
         #endif

@@ -32,7 +32,7 @@ struct ExpandedView: View {
         HStack(spacing: 0) {
             HStack(spacing: 8) {
                 CatHead(happy: model.music.track?.playing == true).frame(width: 22, height: 22)
-                Text(model.now, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute())
+                Text(VN.time.string(from: model.now))
                     .font(Theme.digits(13)).foregroundStyle(.white)
                 if let b = model.battery {
                     HStack(spacing: 3) {
@@ -310,7 +310,7 @@ struct DeadlinesTab: View {
             RoundedRectangle(cornerRadius: 2).fill(colour).frame(width: 4, height: 28)
             VStack(alignment: .leading, spacing: 1) {
                 Text(d.title).font(Theme.font(12.5, .semibold)).foregroundStyle(.white).lineLimit(1).strikethrough(left < 0)
-                Text(d.due, format: .dateTime.weekday(.abbreviated).day().month(.twoDigits).hour().minute())
+                Text(VN.day.string(from: d.due))
                     .font(Theme.font(10.5)).foregroundStyle(Theme.dim)
             }
             Spacer()
