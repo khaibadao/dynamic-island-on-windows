@@ -84,7 +84,7 @@ enum Snapshot {
         }
         let follow = model(); playing(follow); follow.eyes.following = true; follow.eyes.look = CGPoint(x: -0.7, y: 0.5)
         add(("1k-mat-nhin-theo", follow))
-        let stroll = model(); playing(stroll); stroll.walk = WalkState(start: Date().addingTimeInterval(-0.7), toLeft: false)
+        let stroll = model(); playing(stroll); stroll.walk = WalkState(start: Date(), toLeft: false, at: 0.13)
         add(("1l-may-di-dao", stroll))
         let leftCat = model(); playing(leftCat); leftCat.catOnLeft = true; leftCat.focus.preview(sessions: sampleForest(), running: nil)
         add(("1m-may-ben-trai", leftCat))

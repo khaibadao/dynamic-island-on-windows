@@ -300,6 +300,8 @@ struct LyricsPane: View {
                         .padding(.horizontal, 6).padding(.vertical, 44)
                     }
                     .onChange(of: idx) { i in withAnimation(.easeOut(duration: 0.5)) { proxy.scrollTo(max(0, i), anchor: .center) } }
+                    // opened mid-song: start at the line being sung
+                    .onAppear { proxy.scrollTo(max(0, idx), anchor: .center) }
                 }
                 .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.18),
                                              .init(color: .black, location: 0.82), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))

@@ -135,7 +135,7 @@ struct CollapsedView: View {
         if let w = model.walk {
             GeometryReader { geo in
                 TimelineView(.animation(minimumInterval: 1 / 30)) { ctx in
-                    let k = min(1, max(0, ctx.date.timeIntervalSince(w.start) / WalkState.seconds))
+                    let k = w.at ?? min(1, max(0, ctx.date.timeIntervalSince(w.start) / WalkState.seconds))
                     let left: CGFloat = -8, right: CGFloat = geo.size.width - 10
                     let x: CGFloat = w.toLeft ? right + (left - right) * k : left + (right - left) * k
                     MayWalker(facingRight: !w.toLeft, size: 18 * model.catGrowth)
@@ -298,6 +298,7 @@ struct LedText: View {
                 }
             }
         }
+        .fixedSize()   // never squeezed by the pill (the first digits went missing)
     }
 }
 

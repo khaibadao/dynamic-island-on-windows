@@ -5,6 +5,8 @@ import SwiftUI
 struct WalkState: Equatable {
     let start: Date
     let toLeft: Bool
+    /// Pictures: a fixed point along the way (0…1).
+    var at: Double? = nil
     static let seconds: Double = 2.6
 }
 
