@@ -226,7 +226,7 @@ struct AmbientBackdrop: View {
             // the notes: blurred smoke drifting sideways, bobbing and tilting
             ForEach(0..<Self.notes.count, id: \.self) { i in
                 let n = Self.notes[i]
-                let tint = c[n.7].lifted(40 / 255)
+                let tint = c[n.7].lifted(64 / 255)   // Windows lifts by 40; a little more reads better on a Retina panel
                 let img = Blur.glyph(n.0, size: n.3, colour: tint, alpha: 0xD8 / 255.0)
                 let from = -Double(n.3) * 1.5, to = Double(w) + Double(n.3) * 0.5
                 let start = n.1 * Double(w)
