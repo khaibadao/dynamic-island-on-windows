@@ -36,7 +36,7 @@ enum Snapshot {
         func add(_ scene: (String, IslandModel)) {
             saved[scene.0] = Store.shared.s
             scenes.append(scene)
-            Store.shared.change { $0 = clean }
+            Store.shared.change { $0.focusStart = clean.focusStart }   // a running tree belongs to its own scene
         }
 
         let closed = model(); playing(closed)
@@ -74,7 +74,7 @@ enum Snapshot {
         add(("1b-am-luong", vol))
         let hs = model(); hs.pop = .headset(name: "AirPods Pro của Khai", percent: 78, parts: 2, low: false)
         add(("1c-tai-nghe", hs))
-        let tm = model(); tm.startQuickTimer(minutes: 15, label: "Nấu mì")
+        let tm = model(); tm.quickTimer = QuickTimerState(minutes: 15, label: "Nấu mì", end: tm.now.addingTimeInterval(14 * 60 + 40))
         add(("1d-hen-gio", tm))
         // Tai thỏ: eyes on the bare notch (a face at its peak), following the pointer, and Mây strolling
         for (name, face, at) in [("1e-mat-vui", "happy", 1.2), ("1f-mat-tim", "love", 1.0), ("1g-mat-ngac-nhien", "surprise", 0.9),
@@ -140,7 +140,7 @@ enum Snapshot {
             s.scheduleSources = [ScheduleSource(key: "sheet:demo", url: "https://docs.google.com/spreadsheets/d/x", name: "Lịch học kì Fall", syncedAt: now.addingTimeInterval(-2 * 3600), classes: 24, exams: 2)]
         }
         let dl = model(); dl.expanded = true; dl.tab = .deadlines; dl.moodOverride = .worried
-        dl.startQuickTimer(minutes: 15, label: "Nấu mì")
+        dl.quickTimer = QuickTimerState(minutes: 15, label: "Nấu mì", end: dl.now.addingTimeInterval(14 * 60 + 40))
         add(("7-han-chot", dl))
 
         let sc = model(); sc.expanded = true; sc.tab = .schedule; sc.moodOverride = .study
