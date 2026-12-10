@@ -73,6 +73,16 @@ jobs:
           name: snapshots
           path: mac/build/snapshots
 
+      - name: Keep the pictures on the mac-snapshots branch (to look at without downloading)
+        run: |
+          d=$(mktemp -d)
+          cp mac/build/snapshots/*.png "$d"/
+          cd "$d"
+          git init -q -b mac-snapshots
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" add -A
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "Pictures from ${GITHUB_SHA::7} (${{ inputs.runner || 'macos-15' }})"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" mac-snapshots
+
       - uses: actions/upload-artifact@v4
         with:
           name: DynamicIsland-mac
