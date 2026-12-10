@@ -39,6 +39,13 @@ jobs:
           echo "tag=mac-v$v" >> "$GITHUB_OUTPUT"
           if git rev-parse -q --verify "refs/tags/mac-v$v" >/dev/null; then echo "release=false" >> "$GITHUB_OUTPUT"; else echo "release=true" >> "$GITHUB_OUTPUT"; fi
 
+      - name: Tests (ported from the Windows app's tests)
+        id: tests
+        working-directory: mac
+        run: |
+          if swift test 2>&1 | tee /tmp/tests.log | grep -E "error:|failed|passed|Executed" | tail -60; then :; fi
+          if grep -qE "with [1-9][0-9]* failures?|error:" /tmp/tests.log; then echo "ok=false" >> "$GITHUB_OUTPUT"; else echo "ok=true" >> "$GITHUB_OUTPUT"; fi
+
       - name: Build
         working-directory: mac
         run: |
@@ -103,7 +110,7 @@ jobs:
           path: mac/build/DynamicIsland-mac.zip
 
       - name: Publish
-        if: steps.ver.outputs.release == 'true' && inputs.publish
+        if: steps.ver.outputs.release == 'true' && inputs.publish && steps.tests.outputs.ok == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
@@ -112,3 +119,9 @@ jobs:
           make_latest: false
           body_path: mac/RELEASE_NOTES.md
           files: mac/build/DynamicIsland-mac.zip
+
+      - name: Fail if a test failed
+        if: steps.tests.outputs.ok != 'true'
+        run: |
+          grep -E "error:|XCTAssert" /tmp/tests.log | head -60
+          exit 1
