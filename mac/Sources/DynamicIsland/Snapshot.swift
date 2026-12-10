@@ -158,6 +158,9 @@ enum Snapshot {
             })),
             ("p-slider", AnyView(ThinSlider(value: .constant(0.5)).frame(width: 120))),
             ("p-mat", AnyView(eyeSheet())),
+            ("p-led", AnyView(VStack(alignment: .trailing, spacing: 8) {
+                LedText(text: "14:40", colour: Theme.timer); LedText(text: "20:00", colour: Theme.focus); LedText(text: "1:05:09", colour: Theme.timer)
+            })),
             ("p-may", AnyView(HStack(spacing: 14) {
                 MayWalker(facingRight: false, size: 40); MayWalker(facingRight: true, size: 40); CatBelly(size: 44)
             })),

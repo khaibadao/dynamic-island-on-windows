@@ -284,40 +284,55 @@ struct LedText: View {
     let text: String
     let colour: Color
     var height: CGFloat = 13
+
+    /// One shape for the lit segments and one for the faint unlit ones.
     var body: some View {
-        HStack(spacing: height * 0.16) {
-            ForEach(Array(text.enumerated()), id: \.offset) { _, ch in
-                if ch == ":" {
-                    VStack(spacing: height * 0.28) {
-                        Circle().fill(colour).frame(width: height * 0.14, height: height * 0.14)
-                        Circle().fill(colour).frame(width: height * 0.14, height: height * 0.14)
-                    }
-                    .frame(width: height * 0.2)
-                } else {
-                    SevenSeg(digit: Int(String(ch)) ?? -1, colour: colour).frame(width: height * 0.56, height: height)
-                }
-            }
+        let w = LedShape.width(text, height)
+        ZStack {
+            LedShape(text: text, lit: false).fill(colour.opacity(0.12))
+            LedShape(text: text, lit: true).fill(colour)
         }
-        .fixedSize()   // never squeezed by the pill (the first digits went missing)
+        .frame(width: w, height: height)
+        .fixedSize()
     }
 }
 
-private struct SevenSeg: View {
-    let digit: Int
-    let colour: Color
+struct LedShape: Shape {
+    let text: String
+    let lit: Bool
+
+    static func width(_ text: String, _ h: CGFloat) -> CGFloat {
+        let digits = CGFloat(text.filter { $0 != ":" }.count), colons = CGFloat(text.filter { $0 == ":" }.count)
+        let gaps = CGFloat(max(0, text.count - 1))
+        return digits * h * 0.56 + colons * h * 0.2 + gaps * h * 0.16
+    }
+
     // segments a b c d e f g
-    static let lit: [[Bool]] = [
+    static let on: [[Bool]] = [
         [true, true, true, true, true, true, false], [false, true, true, false, false, false, false],
         [true, true, false, true, true, false, true], [true, true, true, true, false, false, true],
         [false, true, true, false, false, true, true], [true, false, true, true, false, true, true],
         [true, false, true, true, true, true, true], [true, true, true, false, false, false, false],
         [true, true, true, true, true, true, true], [true, true, true, true, false, true, true],
     ]
-    var body: some View {
-        GeometryReader { g in
-            let w = g.size.width, h = g.size.height, t = max(1.4, h * 0.13)
-            let on = digit >= 0 && digit <= 9 ? Self.lit[digit] : [Bool](repeating: false, count: 7)
-            let rects: [CGRect] = [
+
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        let h = r.height, w = h * 0.56, t = max(1.4, h * 0.13), gap = h * 0.16
+        var x = r.minX
+        for ch in text {
+            if ch == ":" {
+                if lit {
+                    let d = h * 0.14, cx = x + h * 0.1
+                    p.addEllipse(in: CGRect(x: cx - d / 2, y: r.minY + h * 0.3 - d / 2, width: d, height: d))
+                    p.addEllipse(in: CGRect(x: cx - d / 2, y: r.minY + h * 0.7 - d / 2, width: d, height: d))
+                }
+                x += h * 0.2 + gap
+                continue
+            }
+            let digit = Int(String(ch)) ?? -1
+            let states = digit >= 0 && digit <= 9 ? Self.on[digit] : [Bool](repeating: false, count: 7)
+            let segs: [CGRect] = [
                 CGRect(x: t * 0.6, y: 0, width: w - t * 1.2, height: t),                  // a
                 CGRect(x: w - t, y: t * 0.6, width: t, height: h / 2 - t * 0.9),          // b
                 CGRect(x: w - t, y: h / 2 + t * 0.3, width: t, height: h / 2 - t * 0.9),  // c
@@ -326,14 +341,12 @@ private struct SevenSeg: View {
                 CGRect(x: 0, y: t * 0.6, width: t, height: h / 2 - t * 0.9),              // f
                 CGRect(x: t * 0.6, y: h / 2 - t / 2, width: w - t * 1.2, height: t),      // g
             ]
-            ZStack(alignment: .topLeading) {
-                ForEach(0..<7, id: \.self) { i in
-                    RoundedRectangle(cornerRadius: t / 2).fill(colour.opacity(on[i] ? 1 : 0.12))
-                        .frame(width: rects[i].width, height: rects[i].height)
-                        .offset(x: rects[i].minX, y: rects[i].minY)
-                }
+            for i in 0..<7 where states[i] == lit {
+                p.addRoundedRect(in: segs[i].offsetBy(dx: x, dy: r.minY), cornerSize: CGSize(width: t / 2, height: t / 2))
             }
+            x += w + gap
         }
+        return p
     }
 }
 

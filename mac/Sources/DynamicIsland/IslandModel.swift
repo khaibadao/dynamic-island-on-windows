@@ -123,7 +123,24 @@ final class IslandModel: ObservableObject {
         if pop != nil { return notchSize.width + popExtra }
         let busy: Bool = music.track != nil || focus.running || focus.onBreak || quickTimer != nil
         let eyesOut: CGFloat = eyes.visible && !busy && alert == nil ? 84 : 0
-        return notchSize.width + (alert != nil ? 280 : busy ? 124 : eyesOut)
+        return notchSize.width + (alert != nil ? max(280, busyExtra) : busy ? busyExtra : eyesOut)
+    }
+
+    /// The pill grows so each side of the notch fits what it shows (nothing slips under the
+    /// notch): left the leaf / stopwatch / cover, right the time, the sound bars and Mây.
+    private var busyExtra: CGFloat {
+        let focusOn: Bool = focus.running || focus.onBreak
+        let led: Bool = focusOn || quickTimer != nil
+        let bars: Bool = music.track?.playing == true
+        let cat: Bool = Store.shared.s.showCat
+        var right: CGFloat = 0
+        if led { right += 42 }
+        if bars { right += 24 + (led ? 7 : 0) }
+        if cat && !catOnLeft { right += 28 }
+        var left: CGFloat = 24
+        if cat && catOnLeft { left += 28 }
+        let side: CGFloat = max(left, right, 52)
+        return side * 2 + 2 * 10 + 8
     }
 
     private var popExtra: CGFloat {
