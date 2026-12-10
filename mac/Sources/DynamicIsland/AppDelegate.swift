@@ -7,6 +7,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var notch: NotchController?
     private var statusItem: NSStatusItem?
 
+    func applicationWillTerminate(_ notification: Notification) {
+        model.music.stop()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // `DynamicIsland --snapshot <folder>`: draw the island in its states to PNGs, then quit
         if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count {

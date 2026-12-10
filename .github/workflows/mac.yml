@@ -45,6 +45,14 @@ jobs:
           swift --version
           swift build -c release --arch arm64 --arch x86_64
 
+      - name: Build the now-playing helper (mediaremote-adapter, BSD-3)
+        run: |
+          git clone -q https://github.com/ungive/mediaremote-adapter.git /tmp/mra
+          cd /tmp/mra && git checkout -q 9e9dcbe4f05e322a35e818c256b3e960c3a74f28
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release >/dev/null
+          cmake --build build --config Release
+          ls -la build
+
       - name: Make the .app
         working-directory: mac
         run: |
@@ -52,10 +60,16 @@ jobs:
           rm -rf build && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
           cp .build/apple/Products/Release/DynamicIsland "$APP/Contents/MacOS/DynamicIsland"
           sed "s/__VERSION__/${{ steps.ver.outputs.version }}/g" Support/Info.plist > "$APP/Contents/Info.plist"
+          mkdir -p "$APP/Contents/Frameworks"
+          cp -R /tmp/mra/build/MediaRemoteAdapter.framework "$APP/Contents/Frameworks/"
+          cp /tmp/mra/bin/mediaremote-adapter.pl "$APP/Contents/Resources/"
+          cp /tmp/mra/LICENSE "$APP/Contents/Resources/mediaremote-adapter-LICENSE.txt"
           codesign --force --deep --sign - "$APP"
           codesign --verify --verbose "$APP"
           ditto -c -k --keepParent "$APP" build/DynamicIsland-mac.zip
           ls -la build
+          echo "--- adapter self-check (no music playing on this machine, so 'null' is right):"
+          /usr/bin/perl "$APP/Contents/Resources/mediaremote-adapter.pl" "$PWD/$APP/Contents/Frameworks/MediaRemoteAdapter.framework" get --no-artwork || echo "adapter check failed (exit $?)"
 
       - name: Pictures of each state (sample data)
         working-directory: mac

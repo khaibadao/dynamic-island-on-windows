@@ -7,24 +7,222 @@ struct Track: Equatable {
     var playing: Bool
     var position: Double
     var duration: Double
-    var app: String          // "Spotify" or "Music"
+    var app: String          // the playing app's name ("Microsoft Edge", "Spotify", "Music"…)
     var appName: String { app == "Music" ? "Apple Music" : app }
 }
 
-/// What's playing in Spotify or Apple Music, read with AppleScript (macOS asks once for
-/// permission). Only asks an app that is already open, so it never starts one.
+/// What's playing, in any app: Edge, Chrome, Safari, YouTube, Spotify, Apple Music…
+///
+/// Since macOS 15.4 only Apple's own programs may read the system's "now playing" (the
+/// MediaRemote framework). So, like other notch apps, we ask one of them — /usr/bin/perl —
+/// to load a small helper (mediaremote-adapter, BSD licence, bundled in the app) that
+/// reads it and prints every change as a line of JSON. If that ever stops working (a
+/// future macOS), we fall back to asking Spotify and Apple Music directly with AppleScript.
 final class MusicService: ObservableObject {
-    @Published var track: Track? { didSet { if oldValue?.artworkURL != track?.artworkURL { loadArtwork() } } }
+    @Published var track: Track? {
+        didSet { if !viaAdapter, oldValue?.artworkURL != track?.artworkURL { loadArtwork() } }
+    }
     /// The album art, and the two colours taken from it for the panel's wash.
     @Published var artwork: NSImage?
     @Published var palette: Palette = .none
     var onTrackChange: ((Track) -> Void)?
 
+    // ── The adapter ──
+    private struct Adapter { let script: String, framework: String }
+    private static let adapter: Adapter? = {
+        guard let script = Bundle.main.url(forResource: "mediaremote-adapter", withExtension: "pl")?.path,
+              let fw = Bundle.main.privateFrameworksURL?.appendingPathComponent("MediaRemoteAdapter.framework").path,
+              FileManager.default.fileExists(atPath: fw) else { return nil }
+        return Adapter(script: script, framework: fw)
+    }()
+    private var viaAdapter = false
+    private var stream: Process?
+    private var buffer = Data()
+    private var state: [String: Any] = [:]          // the full now-playing info, kept up to date from diffs
+    private var lastArtwork: Data?
+    private var elapsedAt: (elapsed: Double, at: Date) = (0, Date())
+    private var failures = 0
+    private var startedAt = Date()
+
+    // ── AppleScript fallback ──
     private var timer: Timer?
     private let queue = DispatchQueue(label: "music.applescript")
     private var busy = false
 
     func start() {
+        if Self.adapter != nil {
+            viaAdapter = true
+            startStream()
+            // the song's time moves on its own between updates
+            timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.tickPosition() }
+        } else {
+            startAppleScript()
+        }
+    }
+
+    private func startStream() {
+        guard let a = Self.adapter else { return }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
+        p.arguments = [a.script, a.framework, "stream", "--micros", "--debounce=80"]
+        let out = Pipe()
+        p.standardOutput = out
+        p.standardError = FileHandle.nullDevice
+        buffer.removeAll()
+        out.fileHandleForReading.readabilityHandler = { [weak self] h in
+            let chunk = h.availableData
+            guard !chunk.isEmpty else { return }
+            DispatchQueue.main.async { self?.receive(chunk) }
+        }
+        p.terminationHandler = { [weak self] _ in
+            out.fileHandleForReading.readabilityHandler = nil
+            DispatchQueue.main.async { self?.streamEnded() }
+        }
+        do {
+            startedAt = Date()
+            try p.run()
+            stream = p
+        } catch {
+            streamEnded()
+        }
+    }
+
+    private func streamEnded() {
+        stream = nil
+        // ended within seconds, three times in a row → this macOS doesn't allow it; use AppleScript
+        failures = Date().timeIntervalSince(startedAt) < 5 ? failures + 1 : 0
+        if failures >= 3 {
+            viaAdapter = false
+            timer?.invalidate()
+            startAppleScript()
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.startStream() }
+    }
+
+    func stop() {
+        stream?.terminate()
+    }
+
+    private func receive(_ chunk: Data) {
+        buffer.append(chunk)
+        while let nl = buffer.firstIndex(of: 0x0A) {
+            let line = buffer[buffer.startIndex..<nl]
+            buffer.removeSubrange(buffer.startIndex...nl)
+            guard !line.isEmpty,
+                  let obj = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+                  let payload = obj["payload"] as? [String: Any] else { continue }
+            if (obj["diff"] as? Bool) == true {
+                for (k, v) in payload {
+                    if v is NSNull { state.removeValue(forKey: k) } else { state[k] = v }
+                }
+            } else {
+                state = payload
+            }
+            apply()
+        }
+    }
+
+    private func apply() {
+        guard let title = state["title"] as? String, !title.isEmpty else {
+            if track != nil { track = nil; artwork = nil; palette = .none; lastArtwork = nil }
+            return
+        }
+        let num = { (k: String) -> Double? in (self.state[k] as? NSNumber)?.doubleValue }
+        let playing = (state["playing"] as? Bool) ?? ((num("playbackRate") ?? 0) > 0)
+        let duration = (num("durationMicros") ?? 0) / 1_000_000
+        let elapsed = (num("elapsedTimeMicros") ?? 0) / 1_000_000
+        let stamp = num("timestampEpochMicros").map { Date(timeIntervalSince1970: $0 / 1_000_000) } ?? Date()
+        elapsedAt = (elapsed, stamp)
+        let bundle = (state["parentApplicationBundleIdentifier"] as? String) ?? (state["bundleIdentifier"] as? String) ?? ""
+
+        let new = Track(title: title, artist: (state["artist"] as? String) ?? (state["album"] as? String) ?? "",
+                        artworkURL: nil, playing: playing, position: position(playing: playing, duration: duration),
+                        duration: duration, app: Self.appName(bundle))
+        let old = track
+        if old != new { track = new }
+        if new.playing, old?.title != new.title || old?.artist != new.artist { onTrackChange?(new) }
+
+        // artwork arrives as base64, often a moment after the title
+        if let b64 = state["artworkData"] as? String, let data = Data(base64Encoded: b64) {
+            if data != lastArtwork, let img = NSImage(data: data) {
+                lastArtwork = data
+                artwork = img
+                let p = Palette.from(img)
+                palette = p
+            }
+        } else if old?.title != new.title {
+            lastArtwork = nil
+            artwork = nil
+            palette = .none
+        }
+    }
+
+    private func position(playing: Bool, duration: Double) -> Double {
+        let p = elapsedAt.elapsed + (playing ? Date().timeIntervalSince(elapsedAt.at) : 0)
+        return duration > 0 ? min(max(0, p), duration) : max(0, p)
+    }
+
+    private func tickPosition() {
+        guard viaAdapter, var t = track, t.playing else { return }
+        t.position = position(playing: true, duration: t.duration)
+        track = t
+    }
+
+    /// "com.microsoft.edgemac" → "Microsoft Edge"
+    private static var names: [String: String] = [:]
+    private static func appName(_ bundle: String) -> String {
+        if let n = names[bundle] { return n }
+        var name = bundle
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) {
+            name = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+        } else if let last = bundle.split(separator: ".").last {
+            name = last.prefix(1).uppercased() + last.dropFirst()
+        }
+        names[bundle] = name
+        return name
+    }
+
+    private func adapterRun(_ args: [String]) {
+        guard let a = Self.adapter else { return }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
+        p.arguments = [a.script, a.framework] + args
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        try? p.run()
+    }
+
+    // ── Controls ──
+    func playPause() {
+        if viaAdapter {
+            adapterRun(["send", "2"])
+            if var t = track { t.playing.toggle(); elapsedAt = (t.position, Date()); track = t }   // feels instant
+        } else { send("playpause") }
+    }
+    func next() { viaAdapter ? adapterRun(["send", "4"]) : send("next track") }
+    func previous() { viaAdapter ? adapterRun(["send", "5"]) : send("previous track") }
+
+    /// Jump to a point in the song (0…1 of its length).
+    func seek(to fraction: Double) {
+        guard var t = track, t.duration > 0 else { return }
+        let seconds = t.duration * min(1, max(0, fraction))
+        if viaAdapter {
+            adapterRun(["seek", String(Int(seconds * 1_000_000))])
+        } else {
+            let app = t.app
+            queue.async {
+                var error: NSDictionary?
+                NSAppleScript(source: "tell application \"\(app)\" to set player position to \(Int(seconds))")?.executeAndReturnError(&error)
+            }
+        }
+        elapsedAt = (seconds, Date())
+        t.position = seconds
+        track = t
+    }
+
+    // ── AppleScript (Spotify / Apple Music only) ──
+    private func startAppleScript() {
         timer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in self?.poll() }
         poll()
     }
@@ -90,11 +288,6 @@ final class MusicService: ObservableObject {
             }
         }.resume()
     }
-
-    // ── Controls ──
-    func playPause() { send("playpause") }
-    func next() { send("next track") }
-    func previous() { send("previous track") }
 
     private func send(_ command: String) {
         guard let app = track?.app else { return }

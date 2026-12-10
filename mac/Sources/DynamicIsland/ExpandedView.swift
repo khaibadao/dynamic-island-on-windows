@@ -100,6 +100,13 @@ struct MusicTab: View {
                     HStack(spacing: 8) {
                         Text(clock(t.position)).font(Theme.digits(10.5, .medium)).foregroundStyle(Theme.dim)
                         WavySeekBar(progress: t.duration > 0 ? t.position / t.duration : 0, playing: t.playing)
+                            .overlay(GeometryReader { g in
+                                Color.clear.contentShape(Rectangle())
+                                    .gesture(DragGesture(minimumDistance: 0).onEnded { v in
+                                        model.music.seek(to: Double(v.location.x / max(1, g.size.width)))
+                                    })
+                            })
+                            .help("Bấm để tua")
                         Text(clock(t.duration)).font(Theme.digits(10.5, .medium)).foregroundStyle(Theme.dim)
                     }
                     .padding(.top, 12)
@@ -124,7 +131,7 @@ struct MusicTab: View {
             .frame(maxHeight: .infinity)
         } else {
             EmptyNote(symbol: "music.note", title: "Chưa có nhạc",
-                      text: "Phát nhạc ở Spotify hoặc Apple Music là bài hát hiện ở đây. Lần đầu macOS sẽ hỏi cho phép điều khiển, bấm OK nhé.")
+                      text: "Phát nhạc ở bất kỳ đâu (Edge, Chrome, Safari, YouTube, Spotify, Apple Music…) là bài hát hiện ở đây.")
         }
     }
 
