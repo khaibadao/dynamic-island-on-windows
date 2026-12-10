@@ -64,10 +64,37 @@ final class IslandModel: ObservableObject {
 
     /// Closed: the notch, a little wider when there's something to show beside it.
     var collapsedWidth: CGFloat {
-        notchSize.width + (alert != nil ? 280 : (music.track != nil || focus.running) ? 92 : 0)
+        notchSize.width + (alert != nil ? 280 : (music.track != nil || focus.running) ? 124 : 0)
     }
 
-    var expandedSize: CGSize { CGSize(width: 660, height: 214 + max(30, notchSize.height)) }
+    /// The status row shares the notch's band at the top of the screen.
+    var headerHeight: CGFloat { max(30, notchSize.height) }
+    /// Every tab gets the Windows panel's content height (its MinHeight 128 plus the music row's margins).
+    static let contentHeight: CGFloat = 132
+    /// Windows: 620 wide; height = padding 10 + status row + 6 + content + 12. On a Mac the
+    /// status row is the notch band, so the top padding is part of it.
+    var expandedSize: CGSize { CGSize(width: 620, height: headerHeight + 6 + Self.contentHeight + 12) }
+
+    /// What Mây is doing, picked like on Windows: worried about a deadline within the hour,
+    /// stretching on a Pomodoro break, reading during a round, sitting by the tree, dancing
+    /// to music, asleep when the Mac has been left alone, yawning late at night.
+    @Published var moodOverride: CatMood?
+    var catMood: CatMood {
+        if let m = moodOverride { return m }
+        let hour = Calendar.current.component(.hour, from: now)
+        let idle = (CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)) > 300
+        let pressing = deadlines.items.contains { d in
+            let left = d.due.timeIntervalSince(now)
+            return (left > 0 && left < 3600) || (d.isExam && Calendar.current.isDate(d.due, inSameDayAs: now) && left > 0)
+        }
+        if pressing && !idle { return .worried }
+        if focus.running && focus.resting { return .stretch }
+        if focus.running { return focus.pomodoro ? .study : .focus }
+        if music.track?.playing == true { return .dance }
+        if idle { return .sleep }
+        if hour >= 23 || hour < 4 { return .yawn }
+        return .idle
+    }
 
     /// Sound and microphone are read when the panel opens (asking costs a few milliseconds).
     func refreshSound() {

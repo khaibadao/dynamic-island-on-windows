@@ -1,15 +1,16 @@
 import SwiftUI
 
-/// Open, laid out like the Windows panel: a top row on both sides of the notch (Mây, the
-/// time, battery · quick buttons), the coloured tab icons down the left, the tab on the right.
+/// Open: the Windows panel, measured from its XAML — 620 wide, padding 10·10·14·12, a 44 pt
+/// column on the left (Mây on top, the tab icons under her), the status row beside the notch,
+/// the tab below with its own height.
 struct ExpandedView: View {
     @EnvironmentObject var model: IslandModel
 
     var body: some View {
-        VStack(spacing: 0) {
-            header.frame(height: max(30, model.notchSize.height))
-            HStack(alignment: .top, spacing: 12) {
-                sidebar
+        VStack(alignment: .leading, spacing: 0) {
+            header.frame(height: model.headerHeight)
+            HStack(alignment: .top, spacing: 0) {
+                sidebar.frame(width: 44, alignment: .leading).padding(.top, 2)
                 Group {
                     switch model.tab {
                     case .music: MusicTab()
@@ -18,34 +19,35 @@ struct ExpandedView: View {
                     case .deadlines: DeadlinesTab()
                     }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .frame(maxWidth: .infinity, minHeight: IslandModel.contentHeight, maxHeight: IslandModel.contentHeight, alignment: .topLeading)
                 .transition(.opacity)
             }
-            .padding(.top, 8)
+            .padding(.top, 6)
         }
-        .padding(.horizontal, 14)
-        .padding(.bottom, 14)
+        .padding(.leading, 10).padding(.trailing, 14).padding(.bottom, 12)
     }
 
-    // ── Top row: left and right of the notch ──
+    // ── Status row, left and right of the notch ──
     private var header: some View {
         HStack(spacing: 0) {
-            HStack(spacing: 8) {
-                CatHead(happy: model.music.track?.playing == true).frame(width: 22, height: 22)
-                Text(VN.time.string(from: model.now))
-                    .font(Theme.digits(13)).foregroundStyle(.white)
-                if let b = model.battery {
-                    HStack(spacing: 3) {
-                        Image(systemName: b.charging ? "battery.100.bolt" : b.percent < 20 ? "battery.25" : "battery.75")
-                            .font(.system(size: 11)).foregroundStyle(b.percent < 20 && !b.charging ? Theme.danger : Theme.dim)
-                        Text("\(b.percent)%").font(Theme.digits(11.5, .medium)).foregroundStyle(Theme.dim)
-                    }
+            MayCat(mood: model.catMood, size: 24)
+                .frame(width: 44, alignment: .center)
+                .padding(.trailing, 2)
+                .help(model.catMood.caption)
+            Text(VN.time.string(from: model.now))
+                .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).monospacedDigit()
+            if let b = model.battery {
+                HStack(spacing: 5) {
+                    Image(systemName: b.charging ? "battery.100percent.bolt" : b.percent <= 20 ? "battery.25percent" : b.percent <= 60 ? "battery.50percent" : "battery.75percent")
+                        .font(.system(size: 13)).foregroundStyle(b.percent <= 20 && !b.charging ? Theme.danger : Color.white.opacity(0.8))
+                    Text("\(b.percent)%").font(.system(size: 12)).foregroundStyle(Color.white.opacity(0.8)).monospacedDigit()
                 }
+                .padding(.leading, 12)
             }
             Spacer(minLength: model.hasNotch ? model.notchSize.width + 16 : 12)
-            HStack(spacing: 4) {
+            HStack(spacing: 2) {
                 quick(model.pinned ? "pin.fill" : "pin", on: model.pinned, tint: Theme.timer,
-                      help: model.pinned ? "Đang giữ im · bấm để thả" : "Giữ im Dynamic: bảng không tự đóng") { model.pinned.toggle() }
+                      help: model.pinned ? "Đang giữ im · bấm để thả" : "Giữ im Dynamic: bảng không tự đóng khi chuột rời đi") { model.pinned.toggle() }
                 quick(model.micMuted ? "mic.slash.fill" : "mic.fill", on: model.micMuted, tint: Theme.danger,
                       help: model.micMuted ? "Micro đang tắt · bấm để bật" : "Micro đang bật · bấm để tắt") { model.toggleMic() }
                 quick("camera.viewfinder", help: "Chụp một vùng màn hình (vào Copy)") { model.expanded = false; SystemInfo.screenshot() }
@@ -56,49 +58,52 @@ struct ExpandedView: View {
 
     private func quick(_ symbol: String, on: Bool = false, tint: Color = .white, help: String, action: @escaping () -> Void) -> some View {
         Image(systemName: symbol)
-            .font(.system(size: 12, weight: .semibold))
+            .font(.system(size: 13, weight: .medium))
             .foregroundStyle(on ? tint : Color.white.opacity(0.8))
-            .frame(width: 26, height: 24)
-            .background(RoundedRectangle(cornerRadius: 7).fill(on ? tint.opacity(0.2) : .clear))
-            .contentShape(Rectangle())
-            .onTapGesture(perform: action)
+            .frame(width: 28, height: 26)
+            .background(Capsule().fill(on ? tint.opacity(0.22) : .clear))
+            .tap(action)
             .help(help)
     }
 
-    // ── Tabs ──
+    // ── Tab icons: each in its colour, the open one bright on a tint of it ──
     private var sidebar: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 1) {
             ForEach(IslandTab.allCases) { tab in
+                let on = model.tab == tab
                 Image(systemName: tab.symbol)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(tab.tint.opacity(model.tab == tab ? 1 : 0.55))
-                    .frame(width: 30, height: 30)
-                    .background(RoundedRectangle(cornerRadius: 9).fill(model.tab == tab ? tab.tint.opacity(0.22) : .clear))
-                    .contentShape(Rectangle())
-                    .onTapGesture { withAnimation(.easeOut(duration: 0.18)) { model.tab = tab } }
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(tab.tint.opacity(on ? 1 : 0.63))
+                    .opacity(on ? 1 : 0.8)
+                    .frame(width: 32, height: 26)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(on ? tab.tint.opacity(0.2) : .clear))
+                    .tap { withAnimation(.easeOut(duration: 0.18)) { model.tab = tab } }
                     .help(tab.title)
             }
         }
-        .padding(4)
-        .background(RoundedRectangle(cornerRadius: 13).fill(Color.white.opacity(0.07)))
+        .padding(.horizontal, 2).padding(.vertical, 3)
+        .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0x14 / 255.0)))
     }
 }
 
-// ── Nhạc ── (the Windows layout: art · title, artist · app · wavy bar · controls · volume)
+// ── Nhạc ── (Windows: 96 pt cover with shadow · title 16 · artist · app · wavy bar · controls · volume)
 struct MusicTab: View {
     @EnvironmentObject var model: IslandModel
 
     var body: some View {
         if let t = model.music.track {
             HStack(alignment: .center, spacing: 16) {
-                Artwork(image: model.music.artwork, size: 112)
-                    .softShadow(0.35, radius: 10, y: 4)
+                Artwork(image: model.music.artwork, size: 96, radius: 18)
+                    .softShadow(0.45, radius: 9, y: 5)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(t.title).font(Theme.font(15.5, .bold)).foregroundStyle(.white).lineLimit(1)
-                    Text("\(t.artist) · \(t.appName)").font(Theme.font(12)).foregroundStyle(Theme.dim).lineLimit(1)
-                        .padding(.top, 2)
-                    HStack(spacing: 8) {
-                        Text(clock(t.position)).font(Theme.digits(10.5, .medium)).foregroundStyle(Theme.dim)
+                    Text(t.title).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                        .frame(height: 22, alignment: .leading)
+                    (Text(t.artist.isEmpty ? "" : t.artist).foregroundColor(Color.white.opacity(0.8))
+                     + Text(t.artist.isEmpty ? t.appName : " · \(t.appName)").foregroundColor(Color.white.opacity(0.53)))
+                        .font(.system(size: 12.5)).lineLimit(1).padding(.top, 1)
+                    HStack(spacing: 0) {
+                        Text(clock(t.position)).font(.system(size: 11)).monospacedDigit().foregroundStyle(Color.white.opacity(0.73))
+                            .frame(width: 34, alignment: .leading)
                         WavySeekBar(progress: t.duration > 0 ? t.position / t.duration : 0, playing: t.playing)
                             .overlay(GeometryReader { g in
                                 Color.clear.contentShape(Rectangle())
@@ -107,37 +112,45 @@ struct MusicTab: View {
                                     })
                             })
                             .help("Bấm để tua")
-                        Text(clock(t.duration)).font(Theme.digits(10.5, .medium)).foregroundStyle(Theme.dim)
+                            .padding(.leading, 2).padding(.trailing, 6)
+                        Text(clock(t.duration)).font(.system(size: 11)).monospacedDigit().foregroundStyle(Color.white.opacity(0.73))
+                            .frame(width: 34, alignment: .trailing)
                     }
-                    .padding(.top, 12)
-                    HStack(spacing: 18) {
-                        control("backward.end.fill") { model.music.previous() }
+                    .padding(.top, 6)
+                    HStack(spacing: 0) {
+                        control("backward.fill", help: "Bài trước") { model.music.previous() }
                         Image(systemName: t.playing ? "pause.fill" : "play.fill")
-                            .font(.system(size: 17, weight: .bold)).foregroundStyle(.black)
-                            .frame(width: 42, height: 42).background(Circle().fill(.white))
-                            .contentShape(Circle())
-                            .onTapGesture { model.music.playPause() }
-                        control("forward.end.fill") { model.music.next() }
-                        Spacer()
-                        Image(systemName: model.volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                            .font(.system(size: 11)).foregroundStyle(Theme.dim)
-                        ThinSlider(value: Binding(get: { Double(model.volume) / 100 }, set: { model.setVolume(Int($0 * 100)) }))
-                            .frame(width: 74)
-                        Text("\(model.volume)").font(Theme.digits(11, .medium)).foregroundStyle(Theme.dim).frame(width: 22, alignment: .trailing)
+                            .font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.rgb(0x14, 0x20, 0x2A))
+                            .frame(width: 38, height: 38).background(Circle().fill(.white))
+                            .tap { model.music.playPause() }
+                            .help("Phát / Tạm dừng")
+                            .padding(.horizontal, 4)
+                        control("forward.fill", help: "Bài tiếp") { model.music.next() }
+                        Spacer(minLength: 8)
+                        HStack(spacing: 6) {
+                            Image(systemName: model.volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                                .font(.system(size: 11)).foregroundStyle(Color.white.opacity(0.73))
+                                .tap { model.setVolume(model.volume == 0 ? 50 : 0) }
+                            ThinSlider(value: Binding(get: { Double(model.volume) / 100 }, set: { model.setVolume(Int(($0 * 100).rounded())) }))
+                            Text("\(model.volume)").font(.system(size: 11)).monospacedDigit().foregroundStyle(Color.white.opacity(0.73))
+                                .frame(width: 24, alignment: .trailing)
+                        }
+                        .frame(width: 118)
                     }
-                    .padding(.top, 10)
+                    .padding(.top, 2).padding(.leading, -6)
                 }
             }
-            .frame(maxHeight: .infinity)
+            .padding(.leading, 6).padding(.trailing, 8).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         } else {
             EmptyNote(symbol: "music.note", title: "Chưa có nhạc",
                       text: "Phát nhạc ở bất kỳ đâu (Edge, Chrome, Safari, YouTube, Spotify, Apple Music…) là bài hát hiện ở đây.")
         }
     }
 
-    private func control(_ symbol: String, action: @escaping () -> Void) -> some View {
-        Image(systemName: symbol).font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
-            .frame(width: 28, height: 28).contentShape(Rectangle()).onTapGesture(perform: action)
+    private func control(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {
+        Image(systemName: symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(Color.white.opacity(0.87))
+            .frame(width: 38, height: 34).tap(action).help(help)
     }
 }
 
@@ -194,7 +207,7 @@ struct FocusTab: View {
                                 .padding(.horizontal, 10).padding(.vertical, 4)
                                 .background(RoundedRectangle(cornerRadius: 9).fill(f.plan == p ? Theme.focus.opacity(0.35) : Color.white.opacity(0.08)))
                                 .overlay(RoundedRectangle(cornerRadius: 9).stroke(f.plan == p ? Theme.focus : .clear, lineWidth: 1))
-                                .onTapGesture { f.plan = p }
+                                .tap { f.plan = p }
                             }
                         }
                     } else {
@@ -258,12 +271,12 @@ struct ClipboardTab: View {
             Spacer()
             if copied == item.id { Text("Đã chép").font(Theme.font(10.5, .semibold)).foregroundStyle(Theme.focus) }
             Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.faint)
-                .padding(4).contentShape(Rectangle()).onTapGesture { model.clipboard.remove(item) }
+                .padding(4).contentShape(Rectangle()).tap { model.clipboard.remove(item) }
         }
         .padding(.horizontal, 10).padding(.vertical, 7)
         .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(copied == item.id ? 0.14 : 0.07)))
         .contentShape(Rectangle())
-        .onTapGesture {
+        .tap {
             model.clipboard.copy(item)
             copied = model.clipboard.items.first?.id
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { copied = nil }
@@ -326,7 +339,7 @@ struct DeadlinesTab: View {
                 .padding(.horizontal, 8).padding(.vertical, 2)
                 .background(Capsule().fill(colour.opacity(0.18)))
             Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.faint)
-                .padding(4).contentShape(Rectangle()).onTapGesture { model.deadlines.remove(d) }
+                .padding(4).contentShape(Rectangle()).tap { model.deadlines.remove(d) }
         }
         .padding(.horizontal, 8).padding(.vertical, 6)
         .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.07)))

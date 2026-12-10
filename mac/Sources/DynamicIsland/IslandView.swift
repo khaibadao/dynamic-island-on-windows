@@ -30,14 +30,13 @@ struct IslandView: View {
         if model.alert != nil { return CGSize(width: model.collapsedWidth, height: model.notchSize.height + 50) }
         return CGSize(width: model.collapsedWidth, height: model.notchSize.height)
     }
-    private var radius: CGFloat { model.expanded ? 24 : model.alert != nil ? 20 : 9 }
+    private var radius: CGFloat { model.expanded ? 23 : model.alert != nil ? 20 : 9 }
 
     var body: some View {
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
                 if model.expanded {
-                    AmbientBackdrop(palette: model.tab == .deadlines ? .none : model.music.palette,
-                                    moving: model.music.track?.playing == true && model.tab != .deadlines)
+                    AmbientBackdrop(palette: model.tab == .deadlines ? .none : model.music.palette, moving: model.expanded)
                         .transition(.opacity)
                 } else {
                     Color.black
@@ -96,10 +95,13 @@ struct CollapsedView: View {
                     .frame(width: 24)
                 Spacer()
                 Text(clock(model.focus.remaining)).font(Theme.digits(12)).foregroundStyle(.white)
+                MayPeek(mood: model.catMood, size: 22).padding(.leading, 6)
             } else if let t = model.music.track {
                 Artwork(image: model.music.artwork, size: 22)
                 Spacer()
-                Bars(playing: t.playing, tint: model.music.palette.a).frame(width: 18, height: 13)
+                Bars(playing: t.playing, tint: model.music.palette.isNone ? .white : model.music.palette.accent.color)
+                    .frame(width: 18, height: 13)
+                MayPeek(mood: model.catMood, size: 22).padding(.leading, 6)
             }
         }
         .padding(.horizontal, 10)
@@ -115,6 +117,7 @@ func clock(_ t: TimeInterval) -> String {
 struct Artwork: View {
     let image: NSImage?
     let size: CGFloat
+    var radius: CGFloat?
     var body: some View {
         Group {
             if let image {
@@ -127,7 +130,7 @@ struct Artwork: View {
             }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.2, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: radius ?? size * 0.2, style: .continuous))
     }
 }
 

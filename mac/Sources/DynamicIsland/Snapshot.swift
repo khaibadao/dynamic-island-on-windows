@@ -8,6 +8,7 @@ enum Snapshot {
     static func render(to folder: URL, only: String? = nil) {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let art = sampleArtwork()
+        let darkArt = darkArtwork()
 
         func model() -> IslandModel {
             let m = IslandModel()
@@ -19,6 +20,7 @@ enum Snapshot {
             return m
         }
         func playing(_ m: IslandModel) {
+            m.moodOverride = .dance
             m.music.track = Track(title: "Thì Vui Biết Mấy", artist: "The Flob ft. Phùng Khánh Linh", artworkURL: nil,
                                   playing: true, position: 173, duration: 268, app: "Spotify")
             m.music.artwork = art
@@ -26,6 +28,7 @@ enum Snapshot {
         }
 
         var scenes: [(String, IslandModel)] = []
+        var times: [String: TimeInterval] = [:]
 
         let closed = model(); playing(closed)
         scenes.append(("1-dong-co-nhac", closed))
@@ -34,14 +37,26 @@ enum Snapshot {
         alert.alert = IslandAlert(title: "Thì Vui Biết Mấy", subtitle: "The Flob ft. Phùng Khánh Linh", symbol: "music.note")
         scenes.append(("2-bao-bai-moi", alert))
 
-        let music = model(); playing(music); music.expanded = true; music.tab = .music
-        scenes.append(("3-mo-nhac", music))
+        // the open music tab at three moments, to see the notes, glows and Mây move
+        for (i, t) in [0.0, 4.0, 8.0].enumerated() {
+            let music = model(); playing(music); music.expanded = true; music.tab = .music
+            let name = "3-mo-nhac-\(["a", "b", "c"][i])"
+            scenes.append((name, music)); times[name] = t
+        }
+        // a dark cover (like a night-time music video): the colours must still glow
+        let dark = model(); playing(dark); dark.expanded = true; dark.tab = .music
+        dark.music.track = Track(title: "ngày mùa đông - chillies", artist: "Chillies", artworkURL: nil,
+                                 playing: true, position: 181, duration: 284, app: "Microsoft Edge")
+        dark.music.artwork = darkArt
+        dark.music.palette = Palette.from(darkArt)
+        scenes.append(("3d-bia-toi", dark))
 
-        let noMusic = model(); noMusic.expanded = true; noMusic.tab = .music
+        let noMusic = model(); noMusic.expanded = true; noMusic.tab = .music; noMusic.moodOverride = .idle
         scenes.append(("4-mo-chua-co-nhac", noMusic))
 
         let focus = model(); playing(focus); focus.expanded = true; focus.tab = .focus
         focus.focus.preview(remaining: 19 * 60 + 44, length: 50 * 60)
+        focus.moodOverride = .focus
         scenes.append(("5-trong-cay", focus))
 
         let clip = model(); playing(clip); clip.expanded = true; clip.tab = .clipboard
@@ -53,7 +68,7 @@ enum Snapshot {
         ])
         scenes.append(("6-copy", clip))
 
-        let dl = model(); dl.expanded = true; dl.tab = .deadlines
+        let dl = model(); dl.expanded = true; dl.tab = .deadlines; dl.moodOverride = .worried
         let now = dl.now
         dl.deadlines.preview([
             Deadline(title: "Nộp báo cáo PRO192", due: now.addingTimeInterval(50 * 60)),
@@ -64,7 +79,7 @@ enum Snapshot {
 
         // single pieces, to find what a Mac without a graphics chip can't draw
         var parts: [(String, AnyView)] = [
-            ("p-cat", AnyView(CatHead(happy: true).frame(width: 60, height: 60))),
+            ("p-cat-moods", AnyView(catSheet())),
             ("p-wave", AnyView(WavySeekBar(progress: 0.6, playing: true).frame(width: 300, height: 20))),
             ("p-ambient", AnyView(AmbientBackdrop(palette: Palette.from(art), moving: false).frame(width: 600, height: 260))),
             ("p-tree", AnyView(Tree(growth: 0.7).frame(width: 80, height: 80))),
@@ -84,6 +99,7 @@ enum Snapshot {
             }
         }
         for (name, m) in scenes {
+            AnimClock.fixed = times[name] ?? 2.0
             let view = ZStack(alignment: .top) {
                 Desktop()
                 IslandView().environmentObject(m)
@@ -127,6 +143,23 @@ enum Snapshot {
         #endif
     }
 
+    /// Every mood of Mây, big, at four moments each (to check the drawing and the movement).
+    static func catSheet() -> some View {
+        let moods: [CatMood] = [.idle, .dance, .happy, .excited, .focus, .study, .stretch, .sleep, .yawn, .worried, .curious, .sad]
+        return VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(moods.enumerated()), id: \.offset) { _, mood in
+                HStack(spacing: 14) {
+                    Text(String(describing: mood)).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white).frame(width: 64, alignment: .leading)
+                    ForEach([0.0, 0.2, 0.5, 2.9], id: \.self) { t in
+                        CatAt(mood: mood, t: t)
+                    }
+                    CatPeekAt(mood: mood, t: 0.2)
+                }
+            }
+        }
+        .padding(16)
+    }
+
     /// A stand-in album cover: warm colours with a few shapes, like a real one.
     static func sampleArtwork() -> NSImage {
         let size = NSSize(width: 300, height: 300)
@@ -167,5 +200,36 @@ extension NSImage {
     func pngData() -> Data? {
         guard let tiff = tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) else { return nil }
         return rep.representation(using: .png, properties: [:])
+    }
+}
+
+private struct CatAt: View {
+    let mood: CatMood, t: TimeInterval
+    var body: some View {
+        MayCat(mood: mood, size: 64, at: t).frame(width: 80, height: 80)
+    }
+}
+private struct CatPeekAt: View {
+    let mood: CatMood, t: TimeInterval
+    var body: some View {
+        MayPeek(mood: mood, size: 40, at: t).frame(width: 50, height: 50).background(Capsule().fill(Color.black))
+    }
+}
+
+extension Snapshot {
+    /// A dark, low-colour cover (a night scene), the hard case for the colour wash.
+    static func darkArtwork() -> NSImage {
+        let size = NSSize(width: 300, height: 300)
+        let img = NSImage(size: size)
+        img.lockFocus()
+        NSGradient(colors: [NSColor(red: 0.16, green: 0.12, blue: 0.07, alpha: 1), NSColor(red: 0.05, green: 0.04, blue: 0.03, alpha: 1)])?
+            .draw(in: NSRect(origin: .zero, size: size), angle: -90)
+        NSColor(red: 0.55, green: 0.38, blue: 0.18, alpha: 0.6).setFill()
+        NSBezierPath(ovalIn: NSRect(x: 40, y: 20, width: 220, height: 90)).fill()
+        NSColor(red: 0.08, green: 0.06, blue: 0.05, alpha: 1).setFill()
+        NSBezierPath(rect: NSRect(x: 120, y: 60, width: 26, height: 140)).fill()
+        NSBezierPath(rect: NSRect(x: 190, y: 50, width: 30, height: 150)).fill()
+        img.unlockFocus()
+        return img
     }
 }

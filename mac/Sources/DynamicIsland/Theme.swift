@@ -38,7 +38,7 @@ struct Segments<T: Hashable>: View {
                     .padding(.horizontal, 10).padding(.vertical, 4)
                     .background(RoundedRectangle(cornerRadius: 7).fill(value == selection ? Color.white.opacity(0.16) : .clear))
                     .contentShape(Rectangle())
-                    .onTapGesture { withAnimation(.easeOut(duration: 0.15)) { selection = value } }
+                    .tap { withAnimation(.easeOut(duration: 0.15)) { selection = value } }
             }
         }
         .padding(3)
@@ -57,7 +57,7 @@ struct PillButton: View {
             .padding(.horizontal, 14).padding(.vertical, 6)
             .background(Capsule().fill(fill))
             .contentShape(Capsule())
-            .onTapGesture(perform: action)
+            .tap(action)
     }
 }
 
@@ -70,7 +70,7 @@ struct Switch: View {
             Capsule().fill(on ? tint : Color.white.opacity(0.22)).frame(width: 36, height: 21)
             Circle().fill(.white).frame(width: 17, height: 17).padding(2).softShadow(0.3, radius: 1, y: 0.5)
         }
-        .onTapGesture { withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { on.toggle() } }
+        .tap { withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { on.toggle() } }
     }
 }
 
@@ -139,57 +139,6 @@ struct WavySeekBar: View {
     }
 }
 
-/// Mây's head, drawn from the same shapes as on Windows (40 × 40 units).
-struct CatHead: View {
-    var happy = false
-
-    private static let fur = Theme.rgb(0xF5, 0xA6, 0x23), line = Theme.rgb(0xD9, 0x82, 0x2B), pink = Theme.rgb(0xFF, 0x9F, 0xB0)
-    private static let cream = Theme.rgb(0xFF, 0xE7, 0xB3), eye = Theme.rgb(0x2A, 0x1A, 0x10)
-
-    /// A path in the 40 × 40 drawing, scaled to the view.
-    private func unit(_ build: @escaping () -> Path) -> Drawn {
-        Drawn { r in
-            let s = min(r.width, r.height) / 40
-            return build().applying(CGAffineTransform(translationX: (r.width - 40 * s) / 2, y: (r.height - 40 * s) / 2).scaledBy(x: s, y: s))
-        }
-    }
-    private static func poly(_ pts: [(CGFloat, CGFloat)]) -> Path {
-        var p = Path(); p.move(to: CGPoint(x: pts[0].0, y: pts[0].1))
-        pts.dropFirst().forEach { p.addLine(to: CGPoint(x: $0.0, y: $0.1)) }
-        p.closeSubpath(); return p
-    }
-    private static func oval(_ cx: CGFloat, _ cy: CGFloat, _ rx: CGFloat, _ ry: CGFloat) -> Path {
-        Path(ellipseIn: CGRect(x: cx - rx, y: cy - ry, width: rx * 2, height: ry * 2))
-    }
-
-    var body: some View {
-        let ears = unit { var p = Self.poly([(10.2, 11.5), (10.8, 2.2), (17.5, 7.2)]); p.addPath(Self.poly([(29.8, 11.5), (29.2, 2.2), (22.5, 7.2)])); return p }
-        let head = unit { Self.oval(20, 15, 11, 9.3) }
-        ZStack {
-            ears.fill(Self.fur)
-            ears.stroke(Self.line, lineWidth: 0.6)
-            unit { var p = Self.poly([(11.8, 9), (12.1, 4.6), (15.3, 7.2)]); p.addPath(Self.poly([(28.2, 9), (27.9, 4.6), (24.7, 7.2)])); return p }.fill(Self.pink)
-            head.fill(Self.fur)
-            head.stroke(Self.line, lineWidth: 0.6)
-            unit { Self.oval(20, 18.8, 4.8, 3.3) }.fill(Self.cream)
-            unit { var p = Self.oval(12.8, 18, 1.8, 1.1); p.addPath(Self.oval(27.2, 18, 1.8, 1.1)); return p }.fill(Self.pink.opacity(0.5))
-            if happy {
-                unit {
-                    var e = Path()
-                    e.move(to: CGPoint(x: 14, y: 15)); e.addQuadCurve(to: CGPoint(x: 17.2, y: 15), control: CGPoint(x: 15.6, y: 12.4))
-                    e.move(to: CGPoint(x: 22.8, y: 15)); e.addQuadCurve(to: CGPoint(x: 26, y: 15), control: CGPoint(x: 24.4, y: 12.4))
-                    return e
-                }
-                .stroke(Self.eye, style: StrokeStyle(lineWidth: 1.2, lineCap: .round))
-            } else {
-                unit { var p = Self.oval(15.6, 14.4, 1.6, 2.1); p.addPath(Self.oval(24.4, 14.4, 1.6, 2.1)); return p }.fill(Self.eye)
-                unit { var p = Self.oval(16.1, 13.6, 0.5, 0.5); p.addPath(Self.oval(24.9, 13.6, 0.5, 0.5)); return p }.fill(Color.white)
-            }
-            unit { Self.poly([(19, 17.2), (21, 17.2), (20, 18.3)]) }.fill(Theme.rgb(0xFF, 0x7F, 0x95))
-        }
-    }
-}
-
 extension Theme {
     /// Set when drawing pictures on a Mac without a graphics chip, where shadows can't be drawn.
     static var noGPU = false
@@ -212,4 +161,21 @@ enum VN {
         let d = make("HH:mm · EEEE dd/MM")
         return d
     }()
+}
+
+/// Every clickable thing is a real button (plain look): a button takes the very first click
+/// in the island's panel, where a tap gesture would only wake the window.
+struct Pressable: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+extension View {
+    func tap(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) { self.contentShape(Rectangle()) }.buttonStyle(Pressable())
+    }
 }

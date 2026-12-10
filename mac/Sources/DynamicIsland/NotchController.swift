@@ -8,6 +8,12 @@ final class NotchPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
+/// Takes the first click even though the panel is never the active window (without this,
+/// macOS spends the first click on bringing the panel forward and the button never sees it).
+final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 /// Puts the island over the notch (or at the top centre of a screen without one) and
 /// opens it when the pointer reaches the notch, closes it when the pointer leaves.
 final class NotchController {
@@ -31,8 +37,10 @@ final class NotchController {
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         panel.isMovable = false
         panel.ignoresMouseEvents = true
+        panel.becomesKeyOnlyIfNeeded = true     // takes the keyboard only for a text box
+        panel.acceptsMouseMovedEvents = true
 
-        let host = NSHostingView(rootView: IslandView().environmentObject(model))
+        let host = FirstClickHostingView(rootView: IslandView().environmentObject(model))
         host.frame = NSRect(origin: .zero, size: Self.windowSize)
         host.autoresizingMask = [.width, .height]
         panel.contentView = host
