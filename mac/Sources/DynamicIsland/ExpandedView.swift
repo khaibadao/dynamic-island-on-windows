@@ -17,14 +17,25 @@ struct ExpandedView: View {
                     case .focus: FocusTab()
                     case .clipboard: ClipboardTab()
                     case .deadlines: DeadlinesTab()
+                    case .schedule: ScheduleTab()
                     }
                 }
-                .frame(maxWidth: .infinity, minHeight: IslandModel.contentHeight, maxHeight: IslandModel.contentHeight, alignment: .topLeading)
+                .fixedSize(horizontal: false, vertical: model.tab != .music)
+                .background(GeometryReader { g in Color.clear.preference(key: ContentHeightKey.self, value: g.size.height) })
+                .frame(maxWidth: .infinity, minHeight: IslandModel.minContentHeight, maxHeight: IslandModel.maxContentHeight, alignment: .topLeading)
                 .transition(.opacity)
             }
             .padding(.top, 6)
         }
         .padding(.leading, 10).padding(.trailing, 14).padding(.bottom, 12)
+        .onPreferenceChange(ContentHeightKey.self) { h in
+            let v = model.tab == .music ? IslandModel.minContentHeight : h
+            if abs(v - model.contentHeight) > 0.5 { withAnimation(.easeOut(duration: 0.2)) { model.contentHeight = v } }
+        }
+        // A timetable file or picture dragged over the open panel goes to Lịch học
+        .onDrop(of: [.fileURL, .image], isTargeted: Binding(get: { false }, set: { over in
+            if over && model.tab != .schedule { model.tab = .schedule; model.scheduleImportRequest += 1 }
+        })) { _ in false }
     }
 
     // ── Status row, left and right of the notch ──
@@ -289,59 +300,8 @@ struct ClipboardTab: View {
     }
 }
 
-// ── Hạn chót ── (the Windows Lịch học / exams / notes come in step 4)
-struct DeadlinesTab: View {
-    @EnvironmentObject var model: IslandModel
-    @State private var text = ""
-    @State private var problem: String?
-    @FocusState private var focused: Bool
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Image(systemName: "plus").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.deadlines)
-                TextField("Nộp báo cáo PRO 15/12 17h · Thi PE mai 7h30 · Enter để thêm", text: $text)
-                    .textFieldStyle(.plain).font(Theme.font(12)).foregroundStyle(.white)
-                    .focused($focused)
-                    .onChange(of: focused) { model.typing = $0 }
-                    .onSubmit {
-                        problem = model.deadlines.add(text)
-                        if problem == nil { text = "" }
-                    }
-            }
-            .padding(.horizontal, 10).padding(.vertical, 7)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.08)))
-            if let problem { Text(problem).font(Theme.font(11)).foregroundStyle(Theme.timer) }
-
-            if model.deadlines.items.isEmpty {
-                EmptyNote(symbol: "calendar.badge.clock", title: "Chưa có hạn chót", text: "Gõ ở ô trên. Tai thỏ sẽ nhắc trước 1 ngày, 1 giờ và lúc đến hạn.")
-            } else {
-                ScrollView(showsIndicators: false) {
-                    LazyVStack(spacing: 5) { ForEach(model.deadlines.items) { d in row(d) } }
-                }
-            }
-        }
-    }
-
-    private func row(_ d: Deadline) -> some View {
-        let left = d.due.timeIntervalSince(model.now)
-        let colour: Color = left < 3_600 ? Theme.danger : left < 86_400 ? Theme.timer : (d.isExam ? Theme.clipboard : Theme.deadlines)
-        return HStack(spacing: 10) {
-            RoundedRectangle(cornerRadius: 2).fill(colour).frame(width: 4, height: 28)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(d.title).font(Theme.font(12.5, .semibold)).foregroundStyle(.white).lineLimit(1).strikethrough(left < 0)
-                Text(VN.day.string(from: d.due))
-                    .font(Theme.font(10.5)).foregroundStyle(Theme.dim)
-            }
-            Spacer()
-            Text(DeadlineService.left(d.due, now: model.now))
-                .font(Theme.font(11, .semibold)).foregroundStyle(colour)
-                .padding(.horizontal, 8).padding(.vertical, 2)
-                .background(Capsule().fill(colour.opacity(0.18)))
-            Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.faint)
-                .padding(4).contentShape(Rectangle()).tap { model.deadlines.remove(d) }
-        }
-        .padding(.horizontal, 8).padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.07)))
-    }
+struct ContentHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }

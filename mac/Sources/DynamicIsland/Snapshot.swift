@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import IslandCore
 
 /// Pictures of the island in its states, with sample data, drawn without a screen.
 /// The build machine makes them on every build so the look can be checked before shipping.
@@ -68,14 +69,33 @@ enum Snapshot {
         ])
         scenes.append(("6-copy", clip))
 
+        // Hạn chót and Lịch học read the settings: fill them with a sample week
+        let now = Calendar.current.date(bySettingHour: 15, minute: 43, second: 0, of: Date()) ?? Date()
+        let today = Days.startOfDay(now), wd = Days.iso(now)
+        Store.shared.change { s in
+            s.deadlines = [
+                Deadline(title: "Nộp báo cáo PRO192", due: now.addingTimeInterval(50 * 60)),
+                Deadline(title: "Lab OSG202 tuần 12", due: now.addingTimeInterval(30 * 3600)),
+                Deadline(title: "Thi PE NWC204", due: Days.at(Days.add(1, to: today), minutes: 7 * 60 + 30), exam: true),
+                Deadline(title: "Kiểm tra cuối kì MAD101", due: Days.at(Days.add(6, to: today), minutes: 13 * 60), exam: true),
+            ]
+            s.notes = [QuickNote(text: "Mua sạc dự phòng", time: now.addingTimeInterval(-40 * 60))]
+            s.schedule = [
+                ClassSlot(weekday: wd, start: 7 * 60 + 30, end: 9 * 60 + 50, subject: "OSG202", room: "DE-C201", origin: "sheet"),
+                ClassSlot(weekday: wd, start: 10 * 60, end: 12 * 60 + 20, subject: "MAD101", room: "BE-305", origin: "sheet"),
+                ClassSlot(weekday: wd, start: 15 * 60 + 20, end: 17 * 60 + 40, subject: "PRO192", room: "DE-210", origin: "sheet"),
+                ClassSlot(weekday: wd, start: 19 * 60, end: 20 * 60 + 30, subject: "Luyện IELTS Reading", origin: "typed"),
+                ClassSlot(weekday: wd, start: 21 * 60, end: 22 * 60, subject: "Toán thầy Lư", room: "304", origin: "sheet"),
+                ClassSlot(weekday: wd % 7 + 1, start: 7 * 60 + 30, end: 9 * 60 + 50, subject: "NWC204", origin: "sheet"),
+            ]
+            s.scheduleSources = [ScheduleSource(key: "sheet:demo", url: "https://docs.google.com/spreadsheets/d/x", name: "Lịch học kì Fall", syncedAt: now.addingTimeInterval(-2 * 3600), classes: 24, exams: 2)]
+        }
         let dl = model(); dl.expanded = true; dl.tab = .deadlines; dl.moodOverride = .worried
-        let now = dl.now
-        dl.deadlines.preview([
-            Deadline(title: "Nộp báo cáo PRO192", due: now.addingTimeInterval(50 * 60)),
-            Deadline(title: "Thi PE NWC204", due: now.addingTimeInterval(20 * 3600)),
-            Deadline(title: "Kiểm tra cuối kì MAD101", due: now.addingTimeInterval(4 * 86400)),
-        ])
+        dl.startQuickTimer(minutes: 15, label: "Nấu mì")
         scenes.append(("7-han-chot", dl))
+
+        let sc = model(); sc.expanded = true; sc.tab = .schedule; sc.moodOverride = .study
+        scenes.append(("8-lich-hoc", sc))
 
         // single pieces, to find what a Mac without a graphics chip can't draw
         var parts: [(String, AnyView)] = [
@@ -108,6 +128,9 @@ enum Snapshot {
             }
             .frame(width: NotchController.windowSize.width, height: 300, alignment: .top)
             .clipped()
+            // once so the panel can measure its tab, then for real
+            _ = draw(view)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
             if let png = draw(view) {
                 try? png.write(to: folder.appendingPathComponent("\(name).png"))
                 print("wrote \(name).png")

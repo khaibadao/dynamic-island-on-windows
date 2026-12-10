@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // `DynamicIsland --snapshot <folder>`: draw the island in its states to PNGs, then quit
         if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count {
+            Store.inMemory = true
             let dir = URL(fileURLWithPath: CommandLine.arguments[i + 1])
             let only = i + 2 < CommandLine.arguments.count ? CommandLine.arguments[i + 2] : nil
             MainActor.assumeIsolated { Snapshot.render(to: dir, only: only) }

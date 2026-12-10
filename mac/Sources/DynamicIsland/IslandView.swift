@@ -63,7 +63,7 @@ struct IslandView: View {
             VStack(spacing: 0) {
                 CollapsedView().frame(height: model.notchSize.height)
                 HStack(spacing: 10) {
-                    Image(systemName: a.symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
+                    Image(systemName: a.symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(a.tint)
                         .frame(width: 30, height: 30).background(Circle().fill(Color.white.opacity(0.12)))
                     VStack(alignment: .leading, spacing: 1) {
                         Text(a.title).font(Theme.font(13, .semibold)).foregroundStyle(.white).lineLimit(1)

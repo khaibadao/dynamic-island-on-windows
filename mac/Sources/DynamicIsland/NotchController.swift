@@ -24,7 +24,7 @@ final class NotchController {
     private var cancellables = Set<AnyCancellable>()
 
     /// The window is a fixed size; the island draws itself inside it at its current size.
-    static let windowSize = CGSize(width: 760, height: 420)
+    static let windowSize = CGSize(width: 760, height: 460)
 
     init(model: IslandModel) {
         self.model = model
@@ -53,6 +53,17 @@ final class NotchController {
             DispatchQueue.main.async {
                 self?.panel.ignoresMouseEvents = !open
                 if !open { self?.panel.resignKey() }
+            }
+        }.store(in: &cancellables)
+        // Opened while a message shows: go to where it belongs (Windows: a click on the message)
+        model.$expanded.removeDuplicates().filter { $0 }.sink { [weak model] _ in
+            if let tab = model?.alert?.tab { model?.tab = tab }
+        }.store(in: &cancellables)
+        // ⌃⌥N: the panel takes the keyboard so the box can be typed in right away
+        model.$quickNoteRequest.dropFirst().sink { [weak self] _ in
+            DispatchQueue.main.async {
+                self?.panel.ignoresMouseEvents = false
+                self?.panel.makeKeyAndOrderFront(nil)
             }
         }.store(in: &cancellables)
 
