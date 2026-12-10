@@ -59,6 +59,9 @@ final class ClipboardService: ObservableObject {
         save()
     }
 
+    /// For pictures of the panel.
+    func preview(_ list: [ClipItem]) { items = list }
+
     func remove(_ item: ClipItem) { items.removeAll { $0.id == item.id }; save() }
 
     func clear() { items.removeAll(); save() }

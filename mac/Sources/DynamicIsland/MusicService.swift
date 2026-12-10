@@ -8,12 +8,16 @@ struct Track: Equatable {
     var position: Double
     var duration: Double
     var app: String          // "Spotify" or "Music"
+    var appName: String { app == "Music" ? "Apple Music" : app }
 }
 
 /// What's playing in Spotify or Apple Music, read with AppleScript (macOS asks once for
 /// permission). Only asks an app that is already open, so it never starts one.
 final class MusicService: ObservableObject {
-    @Published private(set) var track: Track?
+    @Published var track: Track? { didSet { if oldValue?.artworkURL != track?.artworkURL { loadArtwork() } } }
+    /// The album art, and the two colours taken from it for the panel's wash.
+    @Published var artwork: NSImage?
+    @Published var palette: Palette = .none
     var onTrackChange: ((Track) -> Void)?
 
     private var timer: Timer?
@@ -72,6 +76,19 @@ final class MusicService: ObservableObject {
         func num(_ s: String) -> Double { Double(s.replacingOccurrences(of: ",", with: ".")) ?? 0 }
         return Track(title: parts[1], artist: parts[2], artworkURL: URL(string: parts[3]),
                      playing: parts[0] == "1", position: num(parts[4]), duration: num(parts[5]), app: app)
+    }
+
+    private func loadArtwork() {
+        guard let url = track?.artworkURL else { artwork = nil; palette = .none; return }
+        URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
+            guard let data, let img = NSImage(data: data) else { return }
+            let colours = Palette.from(img)
+            DispatchQueue.main.async {
+                guard self?.track?.artworkURL == url else { return }
+                self?.artwork = img
+                self?.palette = colours
+            }
+        }.resume()
     }
 
     // ── Controls ──

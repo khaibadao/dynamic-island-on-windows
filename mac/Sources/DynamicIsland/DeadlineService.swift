@@ -33,6 +33,9 @@ final class DeadlineService: ObservableObject {
         return nil
     }
 
+    /// For pictures of the panel.
+    func preview(_ list: [Deadline]) { items = list }
+
     func remove(_ d: Deadline) { items.removeAll { $0.id == d.id }; sortAndSave() }
 
     private func sortAndSave() {

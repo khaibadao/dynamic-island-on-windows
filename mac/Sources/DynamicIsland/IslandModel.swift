@@ -23,10 +23,10 @@ enum IslandTab: String, CaseIterable, Identifiable {
     }
     var tint: Color {
         switch self {
-        case .music: return Color(red: 1.0, green: 0.27, blue: 0.4)
-        case .focus: return Color(red: 0.2, green: 0.78, blue: 0.35)
-        case .clipboard: return Color(red: 0.35, green: 0.78, blue: 0.98)
-        case .deadlines: return Color(red: 0.7, green: 0.55, blue: 1.0)
+        case .music: return Theme.music
+        case .focus: return Theme.focus
+        case .clipboard: return Theme.clipboard
+        case .deadlines: return Theme.deadlines
         }
     }
 }
@@ -49,6 +49,9 @@ final class IslandModel: ObservableObject {
     @Published var notchSize = CGSize(width: 200, height: 32)
     @Published var hasNotch = true
     @Published var now = Date()
+    @Published var battery: (percent: Int, charging: Bool)? = SystemInfo.battery()
+    @Published var volume = 50
+    @Published var micMuted = false
 
     let music = MusicService()
     let clipboard = ClipboardService()
@@ -61,10 +64,30 @@ final class IslandModel: ObservableObject {
 
     /// Closed: the notch, a little wider when there's something to show beside it.
     var collapsedWidth: CGFloat {
-        notchSize.width + (alert != nil ? 260 : (music.track != nil || focus.running) ? 84 : 0)
+        notchSize.width + (alert != nil ? 280 : (music.track != nil || focus.running) ? 92 : 0)
     }
 
-    var expandedSize: CGSize { CGSize(width: 620, height: 250 + notchSize.height) }
+    var expandedSize: CGSize { CGSize(width: 660, height: 214 + max(30, notchSize.height)) }
+
+    /// Sound and microphone are read when the panel opens (asking costs a few milliseconds).
+    func refreshSound() {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let v = SystemInfo.volume(), m = SystemInfo.micMuted()
+            DispatchQueue.main.async { self.volume = v; self.micMuted = m }
+        }
+    }
+
+    func setVolume(_ v: Int) {
+        volume = v
+        DispatchQueue.global(qos: .userInitiated).async { SystemInfo.setVolume(v) }
+    }
+
+    func toggleMic() {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let m = SystemInfo.toggleMic()
+            DispatchQueue.main.async { self.micMuted = m }
+        }
+    }
 
     func start() {
         music.start()
@@ -83,9 +106,11 @@ final class IslandModel: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.objectWillChange.send() }
             .store(in: &bag)
+        $expanded.removeDuplicates().filter { $0 }.sink { [weak self] _ in self?.refreshSound() }.store(in: &bag)
         clock = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             guard let self else { return }
             self.now = Date()
+            if Int(self.now.timeIntervalSince1970) % 30 == 0 { self.battery = SystemInfo.battery() }
             self.focus.tick()
             self.deadlines.tick()
         }

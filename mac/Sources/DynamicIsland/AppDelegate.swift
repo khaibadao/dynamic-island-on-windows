@@ -8,6 +8,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // `DynamicIsland --snapshot <folder>`: draw the island in its states to PNGs, then quit
+        if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count {
+            let dir = URL(fileURLWithPath: CommandLine.arguments[i + 1])
+            MainActor.assumeIsolated { Snapshot.render(to: dir) }
+            exit(0)
+        }
         notch = NotchController(model: model)
         model.start()
         makeStatusItem()

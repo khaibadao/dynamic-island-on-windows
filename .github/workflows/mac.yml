@@ -9,6 +9,11 @@ name: Mac app
 # on your own Mac instead.
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Đăng bản mới lên Releases (bỏ trống = chỉ build + chụp ảnh)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -47,13 +52,24 @@ jobs:
           ditto -c -k --keepParent "$APP" build/DynamicIsland-mac.zip
           ls -la build
 
+      - name: Pictures of each state (sample data)
+        working-directory: mac
+        run: |
+          build/DynamicIsland.app/Contents/MacOS/DynamicIsland --snapshot "$PWD/build/snapshots"
+          ls -la build/snapshots
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: snapshots
+          path: mac/build/snapshots
+
       - uses: actions/upload-artifact@v4
         with:
           name: DynamicIsland-mac
           path: mac/build/DynamicIsland-mac.zip
 
       - name: Publish
-        if: steps.ver.outputs.release == 'true'
+        if: steps.ver.outputs.release == 'true' && inputs.publish
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}

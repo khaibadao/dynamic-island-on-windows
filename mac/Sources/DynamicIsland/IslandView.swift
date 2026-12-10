@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// The black shape hanging from the top: square top corners, round bottom ones.
+/// The black shape hanging from the top: square top corners (they sit under the menu bar,
+/// against the real notch), round bottom ones.
 struct NotchShape: Shape {
     var radius: CGFloat
     var animatableData: CGFloat {
@@ -13,9 +14,9 @@ struct NotchShape: Shape {
         p.move(to: CGPoint(x: r.minX, y: r.minY))
         p.addLine(to: CGPoint(x: r.maxX, y: r.minY))
         p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - rad))
-        p.addQuadCurve(to: CGPoint(x: r.maxX - rad, y: r.maxY), control: CGPoint(x: r.maxX, y: r.maxY))
+        p.addArc(center: CGPoint(x: r.maxX - rad, y: r.maxY - rad), radius: rad, startAngle: .degrees(0), endAngle: .degrees(90), clockwise: false)
         p.addLine(to: CGPoint(x: r.minX + rad, y: r.maxY))
-        p.addQuadCurve(to: CGPoint(x: r.minX, y: r.maxY - rad), control: CGPoint(x: r.minX, y: r.maxY))
+        p.addArc(center: CGPoint(x: r.minX + rad, y: r.maxY - rad), radius: rad, startAngle: .degrees(90), endAngle: .degrees(180), clockwise: false)
         p.closeSubpath()
         return p
     }
@@ -26,23 +27,30 @@ struct IslandView: View {
 
     private var size: CGSize {
         if model.expanded { return model.expandedSize }
-        if model.alert != nil { return CGSize(width: model.collapsedWidth, height: model.notchSize.height + 46) }
+        if model.alert != nil { return CGSize(width: model.collapsedWidth, height: model.notchSize.height + 50) }
         return CGSize(width: model.collapsedWidth, height: model.notchSize.height)
     }
+    private var radius: CGFloat { model.expanded ? 24 : model.alert != nil ? 20 : 9 }
 
     var body: some View {
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
-                NotchShape(radius: model.expanded ? 26 : (model.alert != nil ? 18 : 10))
-                    .fill(Color.black)
-                    .shadow(color: .black.opacity(model.expanded ? 0.45 : 0), radius: 14, y: 6)
+                if model.expanded {
+                    AmbientBackdrop(palette: model.tab == .deadlines ? .none : model.music.palette,
+                                    moving: model.music.track?.playing == true && model.tab != .deadlines)
+                        .transition(.opacity)
+                } else {
+                    Color.black
+                }
                 content
-                    .frame(width: size.width, height: size.height, alignment: .top)
-                    .clipShape(NotchShape(radius: model.expanded ? 26 : 10))
             }
-            .frame(width: size.width, height: size.height)
-            .animation(.spring(response: 0.38, dampingFraction: 0.82), value: model.expanded)
-            .animation(.spring(response: 0.38, dampingFraction: 0.82), value: model.alert)
+            .frame(width: size.width, height: size.height, alignment: .top)
+            .clipShape(NotchShape(radius: radius))
+            .overlay(NotchShape(radius: radius).stroke(Color.white.opacity(model.expanded ? 0.10 : 0), lineWidth: 1))
+            .shadow(color: .black.opacity(model.expanded ? 0.5 : 0), radius: 18, y: 8)
+            .animation(.spring(response: 0.4, dampingFraction: 0.82), value: model.expanded)
+            .animation(.spring(response: 0.4, dampingFraction: 0.82), value: model.alert)
+            .animation(.spring(response: 0.4, dampingFraction: 0.82), value: model.collapsedWidth)
             Spacer(minLength: 0)
         }
         .frame(width: NotchController.windowSize.width, height: NotchController.windowSize.height, alignment: .top)
@@ -51,19 +59,22 @@ struct IslandView: View {
     @ViewBuilder private var content: some View {
         if model.expanded {
             ExpandedView()
-                .padding(.top, model.notchSize.height + 4)
-                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+                .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
         } else if let a = model.alert {
-            HStack(spacing: 10) {
-                Image(systemName: a.symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(a.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
-                    Text(a.subtitle).font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+            VStack(spacing: 0) {
+                CollapsedView().frame(height: model.notchSize.height)
+                HStack(spacing: 10) {
+                    Image(systemName: a.symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
+                        .frame(width: 30, height: 30).background(Circle().fill(Color.white.opacity(0.12)))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(a.title).font(Theme.font(13, .semibold)).foregroundStyle(.white).lineLimit(1)
+                        Text(a.subtitle).font(Theme.font(11.5)).foregroundStyle(Theme.dim).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
+                .padding(.horizontal, 16)
+                .padding(.top, 6)
             }
-            .padding(.horizontal, 22)
-            .padding(.top, model.notchSize.height + 6)
             .transition(.opacity)
         } else {
             CollapsedView()
@@ -71,63 +82,66 @@ struct IslandView: View {
     }
 }
 
-/// Closed: small things beside the notch (album art and bars, or the tree's countdown).
+/// Closed: the notch, with album art and moving bars on its two sides while music plays
+/// (or the tree's leaf and countdown while one is growing), like the Windows pill.
 struct CollapsedView: View {
     @EnvironmentObject var model: IslandModel
 
     var body: some View {
-        HStack {
+        HStack(spacing: 0) {
             if model.focus.running {
                 Image(systemName: model.focus.resting ? "cup.and.saucer.fill" : "leaf.fill")
-                    .foregroundStyle(model.focus.resting ? Color.orange : Color.green).font(.system(size: 12))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(model.focus.resting ? Theme.timer : Theme.focus)
+                    .frame(width: 24)
                 Spacer()
-                Text(clock(model.focus.remaining)).font(.system(size: 12, weight: .semibold).monospacedDigit()).foregroundStyle(.white)
+                Text(clock(model.focus.remaining)).font(Theme.digits(12)).foregroundStyle(.white)
             } else if let t = model.music.track {
-                Artwork(url: t.artworkURL, size: 20)
+                Artwork(image: model.music.artwork, size: 22)
                 Spacer()
-                Bars(playing: t.playing).frame(width: 18, height: 12)
+                Bars(playing: t.playing, tint: model.music.palette.a).frame(width: 18, height: 13)
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 10)
         .frame(height: model.notchSize.height)
     }
 }
 
 func clock(_ t: TimeInterval) -> String {
-    let s = Int(t.rounded(.up))
-    return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%02d:%02d", s / 60, s % 60)
+    let s = max(0, Int(t.rounded(.up)))
+    return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
 }
 
 struct Artwork: View {
-    let url: URL?
+    let image: NSImage?
     let size: CGFloat
     var body: some View {
         Group {
-            if let url {
-                AsyncImage(url: url) { img in img.resizable().scaledToFill() } placeholder: { placeholder }
-            } else { placeholder }
+            if let image {
+                Image(nsImage: image).resizable().scaledToFill()
+            } else {
+                ZStack {
+                    LinearGradient(colors: [Theme.music, Theme.rgb(0x8E, 0x5C, 0xFF)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    Image(systemName: "music.note").font(.system(size: size * 0.42, weight: .bold)).foregroundStyle(.white)
+                }
+            }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.22))
-    }
-    private var placeholder: some View {
-        ZStack {
-            LinearGradient(colors: [.pink, .purple], startPoint: .topLeading, endPoint: .bottomTrailing)
-            Image(systemName: "music.note").font(.system(size: size * 0.45, weight: .bold)).foregroundStyle(.white)
-        }
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.2, style: .continuous))
     }
 }
 
-/// Little equaliser bars, moving while music plays.
+/// Little equaliser bars, moving while music plays, in the song's colour.
 struct Bars: View {
     let playing: Bool
+    var tint: Color = .white
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 15, paused: !playing)) { ctx in
+        TimelineView(.animation(minimumInterval: 1 / 20, paused: !playing)) { ctx in
             let t = ctx.date.timeIntervalSinceReferenceDate
             HStack(alignment: .center, spacing: 2) {
                 ForEach(0..<4) { i in
-                    let h = playing ? 0.35 + 0.65 * abs(sin(t * (2.2 + Double(i) * 0.7) + Double(i))) : 0.25
-                    Capsule().fill(Color.white).frame(width: 2.5).scaleEffect(x: 1, y: h, anchor: .center)
+                    let h = playing ? 0.3 + 0.7 * abs(sin(t * (2.3 + Double(i) * 0.8) + Double(i) * 1.3)) : 0.25
+                    Capsule().fill(tint).frame(width: 2.6).scaleEffect(x: 1, y: h, anchor: .center)
                 }
             }
         }

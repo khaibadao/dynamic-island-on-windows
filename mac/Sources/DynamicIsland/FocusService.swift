@@ -58,6 +58,14 @@ final class FocusService: ObservableObject {
         if wasStudying { onFinish?(("Cây đã héo 🥀", "Lần sau cố gắng thêm chút nhé")) }
     }
 
+    /// For pictures of the panel: a tree part-way grown.
+    func preview(remaining: TimeInterval, length: TimeInterval) {
+        self.length = length
+        endsAt = Date().addingTimeInterval(remaining)
+        running = true
+        resting = false
+    }
+
     func skipRest() { if resting { round += 1; begin(study: true) } }
 
     func tick() {
