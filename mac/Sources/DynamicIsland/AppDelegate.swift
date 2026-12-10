@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.start()
         model.focusWidget = FocusWidget(model: model)
         makeStatusItem()
+        Updater.shared.start()
 
         // First run: start with the Mac from now on (it can be switched off in the menu)
         if !UserDefaults.standard.bool(forKey: "loginConfigured") {
@@ -56,31 +57,82 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func togglePin(_ sender: NSMenuItem) { model.pinned.toggle(); if model.pinned { model.expanded = true } }
 
+    @objc private func toggleMusic(_ sender: NSMenuItem) {
+        Store.shared.change { $0.musicEnabled.toggle() }
+        model.music.setEnabled(Store.shared.s.musicEnabled)
+    }
+    @objc private func toggleCat(_ sender: NSMenuItem) { Store.shared.change { $0.showCat.toggle() }; model.endWalk() }
+    @objc private func toggleWalk(_ sender: NSMenuItem) { Store.shared.change { $0.mayWalks.toggle() }; model.endWalk() }
+    @objc private func toggleFullscreen(_ sender: NSMenuItem) { Store.shared.change { $0.hideInFullscreen.toggle() } }
+    @objc private func toggleDnd(_ sender: NSMenuItem) { model.toggleDnd() }
+    @objc private func setAmbient(_ sender: NSMenuItem) {
+        guard let mode = sender.representedObject as? String else { return }
+        Store.shared.change { $0.ambient = mode }
+        model.objectWillChange.send()
+    }
+    @objc private func openSettings(_ sender: NSMenuItem) { SettingsWindow.shared.show() }
+    @objc private func checkUpdate(_ sender: NSMenuItem) {
+        Updater.shared.check(manual: true) { [weak self] text in
+            self?.model.alert(title: "Kiểm tra cập nhật", subtitle: text, symbol: "arrow.down.circle", bypassDnd: true)
+        }
+    }
+
     @objc private func quit(_ sender: NSMenuItem) { NSApp.terminate(nil) }
 }
 
 extension AppDelegate: NSMenuDelegate {
+    private func add(_ menu: NSMenu, _ title: String, _ action: Selector?, on: Bool? = nil, enabled: Bool = true, key: String = "") -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        item.target = self
+        if let on { item.state = on ? .on : .off }
+        item.isEnabled = enabled && action != nil
+        menu.addItem(item)
+        return item
+    }
+
+    /// The same items as the Windows tray menu (minus what a Mac can't do: notification banners).
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
-        let title = NSMenuItem(title: "Dynamic Island \(version) cho Mac", action: nil, keyEquivalent: "")
-        title.isEnabled = false
-        menu.addItem(title)
+        menu.autoenablesItems = false
+        let s = Store.shared.s
+        let title = add(menu, "Dynamic Island \(Updater.current) cho Mac", nil)
+        title.attributedTitle = NSAttributedString(string: title.title, attributes: [.font: NSFont.boldSystemFont(ofSize: 13)])
         menu.addItem(.separator())
 
-        let pin = NSMenuItem(title: "Giữ im Dynamic (bảng không tự đóng)", action: #selector(togglePin(_:)), keyEquivalent: "")
-        pin.target = self
-        pin.state = model.pinned ? .on : .off
-        menu.addItem(pin)
+        _ = add(menu, s.musicEnabled ? "Nhạc: Bật" : "Nhạc: Tắt", #selector(toggleMusic(_:)), on: s.musicEnabled)
+        _ = add(menu, "Mở cùng máy", #selector(toggleLogin(_:)), on: SMAppService.mainApp.status == .enabled)
+        _ = add(menu, "Giữ im Dynamic (bảng không tự đóng)", #selector(togglePin(_:)), on: model.pinned)
+        _ = add(menu, "Không làm phiền", #selector(toggleDnd(_:)), on: s.doNotDisturb)
+        _ = add(menu, "Hiện mèo", #selector(toggleCat(_:)), on: s.showCat)
+        _ = add(menu, "Mèo đi dạo", #selector(toggleWalk(_:)), on: s.mayWalks, enabled: s.showCat)
+        _ = add(menu, "Ẩn khi toàn màn hình", #selector(toggleFullscreen(_:)), on: s.hideInFullscreen)
 
-        let login = NSMenuItem(title: "Mở cùng máy", action: #selector(toggleLogin(_:)), keyEquivalent: "")
-        login.target = self
-        login.state = SMAppService.mainApp.status == .enabled ? .on : .off
-        menu.addItem(login)
+        let ambient = NSMenuItem(title: "Loang màu", action: nil, keyEquivalent: "")
+        let sub = NSMenu()
+        sub.autoenablesItems = false
+        if model.inCall {
+            let why = NSMenuItem(title: "Đang giảm: đang gọi video", action: nil, keyEquivalent: "")
+            why.isEnabled = false
+            sub.addItem(why)
+        } else if s.respectReduceMotion && NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            let why = NSMenuItem(title: "Đang giảm: macOS đang giảm chuyển động", action: nil, keyEquivalent: "")
+            why.isEnabled = false
+            sub.addItem(why)
+        }
+        for (mode, name) in [("full", "Đầy đủ (nốt nhạc trôi)"), ("light", "Nhẹ (đứng yên, không trôi)"), ("off", "Tắt")] {
+            let item = NSMenuItem(title: name, action: #selector(setAmbient(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = mode
+            item.state = s.ambient == mode ? .on : .off
+            sub.addItem(item)
+        }
+        ambient.submenu = sub
+        menu.addItem(ambient)
 
         menu.addItem(.separator())
-        let quit = NSMenuItem(title: "Thoát", action: #selector(quit(_:)), keyEquivalent: "q")
-        quit.target = self
-        menu.addItem(quit)
+        _ = add(menu, "Cài đặt & quyền riêng tư…", #selector(openSettings(_:)), key: ",")
+        _ = add(menu, "Kiểm tra cập nhật", #selector(checkUpdate(_:)))
+        menu.addItem(.separator())
+        _ = add(menu, "Thoát", #selector(quit(_:)), key: "q")
     }
 }

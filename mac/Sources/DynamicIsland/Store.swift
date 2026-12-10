@@ -79,6 +79,7 @@ struct AppSettings: Codable {
     var betaChannel = false
     var lightDuringCalls = true
     var autoStartConfigured = false
+    var hideFromScreenShare = false
 
     init() {}
 
@@ -109,7 +110,7 @@ struct AppSettings: Codable {
         readWindowTitles = v(.readWindowTitles, d.readWindowTitles); listenToAudio = v(.listenToAudio, d.listenToAudio)
         netEaseLyrics = v(.netEaseLyrics, d.netEaseLyrics); respectReduceMotion = v(.respectReduceMotion, d.respectReduceMotion)
         betaChannel = v(.betaChannel, d.betaChannel); lightDuringCalls = v(.lightDuringCalls, d.lightDuringCalls)
-        autoStartConfigured = v(.autoStartConfigured, d.autoStartConfigured)
+        autoStartConfigured = v(.autoStartConfigured, d.autoStartConfigured); hideFromScreenShare = v(.hideFromScreenShare, d.hideFromScreenShare)
     }
 }
 

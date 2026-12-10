@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import IslandCore
 
 /// The black shape hanging from the top: square top corners (they sit under the menu bar,
@@ -31,13 +32,23 @@ struct IslandView: View {
         if model.alert != nil { return CGSize(width: model.collapsedWidth, height: model.notchSize.height + 50) }
         return CGSize(width: model.collapsedWidth, height: model.notchSize.height)
     }
+    /// Loang màu: Đầy đủ (notes drift), Nhẹ (still), Tắt (plain black).
+    private var ambientPalette: Palette {
+        Store.shared.s.ambient == "off" || model.tab == .deadlines ? .none : model.music.palette
+    }
+    private var ambientMoving: Bool {
+        let s = Store.shared.s
+        if !model.expanded || s.ambient != "full" || model.inCall { return false }
+        if s.respectReduceMotion && NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { return false }
+        return true
+    }
     private var radius: CGFloat { model.expanded ? 23 : model.alert != nil ? 20 : 9 }
 
     var body: some View {
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
                 if model.expanded {
-                    AmbientBackdrop(palette: model.tab == .deadlines ? .none : model.music.palette, moving: model.expanded)
+                    AmbientBackdrop(palette: ambientPalette, moving: ambientMoving)
                         .transition(.opacity)
                 } else {
                     Color.black
@@ -99,10 +110,40 @@ struct CollapsedView: View {
     /// cover; right the time left (tree green / timer orange), the sound bars and Mây.
     var body: some View {
         Group {
-            if let pop = model.pop { PopView(pop: pop) } else { rest }
+            if let pop = model.pop { PopView(pop: pop) }
+            else if model.eyes.visible { eyesRow }
+            else { rest.overlay(walker) }
         }
         .padding(.horizontal, 10)
         .frame(height: model.notchSize.height)
+    }
+
+    /// The eyes take the pill's place: one on each side of the notch (Windows: NotchEyes).
+    private var eyesRow: some View {
+        let h: CGFloat = min(26, model.notchSize.height - 6)
+        return HStack(spacing: 0) {
+            NotchEyesView(eyes: model.eyes, height: h, left: true)
+            Spacer(minLength: 0)
+            NotchEyesView(eyes: model.eyes, height: h, left: false)
+        }
+        .padding(.horizontal, model.pillBusy ? 14 : 4)
+        .transition(.opacity)
+    }
+
+    /// Mây strolls out from behind one end of the pill to the other (behind the notch on the way).
+    @ViewBuilder private var walker: some View {
+        if let w = model.walk {
+            GeometryReader { geo in
+                TimelineView(.animation(minimumInterval: 1 / 30)) { ctx in
+                    let k = min(1, max(0, ctx.date.timeIntervalSince(w.start) / WalkState.seconds))
+                    let left: CGFloat = -8, right: CGFloat = geo.size.width - 10
+                    let x: CGFloat = w.toLeft ? right + (left - right) * k : left + (right - left) * k
+                    MayWalker(facingRight: !w.toLeft, size: 18 * model.catGrowth)
+                        .position(x: x, y: geo.size.height / 2 + 2)
+                }
+            }
+            .allowsHitTesting(false)
+        }
     }
 
     @ViewBuilder private var rest: some View {
@@ -110,7 +151,11 @@ struct CollapsedView: View {
         let focus = f.running || f.onBreak
         let timer = !focus ? model.quickTimer : nil
         let playing = model.music.track?.playing == true
+        let cat: Bool = Store.shared.s.showCat && model.walk == nil && (focus || timer != nil || model.music.track != nil)
         HStack(spacing: 0) {
+            if cat && model.catOnLeft {
+                MayPeek(mood: model.catMood, size: 22 * model.catGrowth).scaleEffect(x: -1, y: 1).padding(.trailing, 6)
+            }
             if focus {
                 SwayingLeaf(onBreak: f.onBreak)
             } else if timer != nil {
@@ -127,8 +172,8 @@ struct CollapsedView: View {
             if playing {
                 Bars(playing: true, tint: barTint).frame(width: 24, height: 14).padding(.leading, focus || timer != nil ? 7 : 0)
             }
-            if Store.shared.s.showCat && (focus || timer != nil || model.music.track != nil) {
-                MayPeek(mood: model.catMood, size: 22).padding(.leading, 6)
+            if cat && !model.catOnLeft {
+                MayPeek(mood: model.catMood, size: 22 * model.catGrowth).padding(.leading, 6)
             }
         }
     }

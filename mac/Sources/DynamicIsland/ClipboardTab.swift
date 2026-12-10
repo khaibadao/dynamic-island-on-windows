@@ -138,6 +138,8 @@ struct ClipboardTab: View {
                     }
                     .padding(.bottom, 6)
                 }
+                .onHover { model.sidewaysScrollHere = $0 }   // the row scrolls sideways itself: no tab swipe here
+                .onDisappear { model.sidewaysScrollHere = false }
             }
         }
     }

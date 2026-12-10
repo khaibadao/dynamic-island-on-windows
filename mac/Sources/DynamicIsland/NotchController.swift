@@ -67,9 +67,57 @@ final class NotchController {
             }
         }.store(in: &cancellables)
 
+        // Full screen (a video, a game, Keynote) → step aside; camera on → a video call
+        presence.onChange = { [weak self] fs, cam in
+            guard let self else { return }
+            self.model.inCall = cam && Store.shared.s.lightDuringCalls
+            if self.model.inCall { self.model.eyes.stop(); self.model.endWalk() }
+            self.applyVisibility()
+        }
+        presence.start { [weak self] in self?.screen ?? NSScreen.main! }
+        Store.shared.$s.map(\.hideFromScreenShare).removeDuplicates().sink { [weak self] hide in
+            self?.panel.sharingType = hide ? .none : .readOnly
+        }.store(in: &cancellables)
+        Store.shared.$s.map(\.hideInFullscreen).removeDuplicates().sink { [weak self] _ in
+            DispatchQueue.main.async { self?.applyVisibility() }
+        }.store(in: &cancellables)
+
         // 20 times a second is plenty to notice the pointer, and costs nothing
         timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in self?.watchPointer() }
+
+        // Two-finger sideways swipe on the open panel → previous / next tab, one per gesture
+        // (Windows: WM_MOUSEHWHEEL). A row that scrolls sideways itself keeps its scroll.
+        NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] e in
+            guard let self, self.model.expanded, e.window === self.panel, !self.model.sidewaysScrollHere else { return e }
+            if e.phase == .began || e.phase == .mayBegin { self.sideways = 0 }
+            guard abs(e.scrollingDeltaX) > abs(e.scrollingDeltaY) * 1.5 else { return e }
+            if Date().timeIntervalSince(self.lastSwipe) < 0.45 { return nil }
+            self.sideways += e.scrollingDeltaX
+            if abs(self.sideways) >= (e.hasPreciseScrollingDeltas ? 60 : 3) {
+                // Fingers moving left (content to the left) = next tab, as on Windows
+                self.model.stepTab(self.sideways < 0 ? 1 : -1)
+                self.sideways = 0
+                self.lastSwipe = Date()
+            }
+            return nil
+        }
     }
+    private let presence = Presence()
+    private var hidden = false
+
+    /// Hidden while something is full screen (if that's switched on), never while it's open.
+    private func applyVisibility() {
+        let hide = presence.fullscreen && Store.shared.s.hideInFullscreen && !model.expanded && !model.pinned
+        if hide == hidden { return }
+        hidden = hide
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.2
+            panel.animator().alphaValue = hide ? 0 : 1
+        }
+    }
+
+    private var sideways: CGFloat = 0
+    private var lastSwipe = Date.distantPast
 
     /// The screen with a notch (built-in display), else the main one.
     private var screen: NSScreen {
@@ -97,7 +145,9 @@ final class NotchController {
         let top = s.frame.maxY
         let cx = s.frame.midX
 
+        if hidden { return }
         if !model.expanded {
+            model.watchEyes(CGPoint(x: p.x - cx, y: top - p.y), screenHeight: s.frame.height)
             // The notch itself (a little wider), from the very top of the screen
             let w = model.collapsedWidth + 16
             let h = model.notchSize.height + 6

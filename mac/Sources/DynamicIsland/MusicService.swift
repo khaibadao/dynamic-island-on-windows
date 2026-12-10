@@ -49,7 +49,21 @@ final class MusicService: ObservableObject {
     private let queue = DispatchQueue(label: "music.applescript")
     private var busy = false
 
+    /// Music: On / Off from the menu (Windows: the tray's "Music: On"). Off stops listening entirely.
+    private(set) var running = false
+    func setEnabled(_ on: Bool) {
+        if on == running { return }
+        if on { start() } else {
+            running = false
+            timer?.invalidate(); timer = nil
+            stream?.terminate()
+            track = nil; artwork = nil; palette = .none
+        }
+    }
+
     func start() {
+        guard Store.shared.s.musicEnabled else { return }
+        running = true
         if Self.adapter != nil {
             viaAdapter = true
             startStream()
@@ -89,6 +103,7 @@ final class MusicService: ObservableObject {
 
     private func streamEnded() {
         stream = nil
+        guard running else { return }
         // ended within seconds, three times in a row → this macOS doesn't allow it; use AppleScript
         failures = Date().timeIntervalSince(startedAt) < 5 ? failures + 1 : 0
         if failures >= 3 {
@@ -97,7 +112,7 @@ final class MusicService: ObservableObject {
             startAppleScript()
             return
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.startStream() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in if self?.running == true { self?.startStream() } }
     }
 
     func stop() {
@@ -105,6 +120,7 @@ final class MusicService: ObservableObject {
     }
 
     private func receive(_ chunk: Data) {
+        guard running else { return }
         buffer.append(chunk)
         while let nl = buffer.firstIndex(of: 0x0A) {
             let line = buffer[buffer.startIndex..<nl]

@@ -76,7 +76,7 @@ struct Oval: Shape {
     }
 }
 
-private enum Fur {
+enum Fur {
     static let fur = Theme.rgb(0xF5, 0xA6, 0x23), tail = Theme.rgb(0xF0, 0xA0, 0x30), line = Theme.rgb(0xD9, 0x82, 0x2B)
     static let cream = Theme.rgb(0xFF, 0xE7, 0xB3), paw = Theme.rgb(0xFF, 0xF1, 0xD2), pink = Theme.rgb(0xFF, 0x9F, 0xB0)
     static let nose = Theme.rgb(0xFF, 0x7F, 0x95), eye = Theme.rgb(0x2A, 0x1A, 0x10), mouth = Theme.rgb(0x8A, 0x50, 0x20)
@@ -318,6 +318,81 @@ struct MayPeek: View {
             CatFace(p: p, details: false, k: size / 40 * 1.5)
                 .frame(width: size, height: size)
                 .offset(y: bob * size / 24)
+        }
+    }
+}
+
+/// Mây seen from the side, walking: legs step in turn, tail swings (Windows: MayWalker, 40 × 30).
+struct MayWalker: View {
+    var facingRight: Bool
+    var size: CGFloat = 18
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / 30)) { ctx in
+            let t = AnimClock.t(ctx.date)
+            let phase = Int(t / 0.15) % 2 == 0
+            let a: Double = phase ? 14 : -14
+            let k = size / 40
+            ZStack(alignment: .topLeading) {
+                WPFPath(data: "M33,14 C40,12 40,4 36,2").stroke(Fur.tail, style: StrokeStyle(lineWidth: 3 * k, lineCap: .round))
+                    .rotationEffect(.degrees(AnimClock.swing(t, -10, 10, 0.3)), anchor: UnitPoint(x: 33 / 40, y: 14 / 40))
+                ForEach(0..<4, id: \.self) { i in
+                    let x: [CGFloat] = [12, 17, 25, 30]
+                    RoundedRectangle(cornerRadius: 1.6 * k).fill(Fur.fur)
+                        .overlay(RoundedRectangle(cornerRadius: 1.6 * k).stroke(Fur.line, lineWidth: 0.5 * k))
+                        .frame(width: 3.2 * k, height: 8 * k)
+                        .rotationEffect(.degrees(i % 2 == 0 ? a : -a), anchor: .top)
+                        .offset(x: x[i] * k, y: 19 * k)
+                }
+                Oval(cx: 23, cy: 16, rx: 12, ry: 6.8).fill(Fur.fur)
+                Oval(cx: 23, cy: 16, rx: 12, ry: 6.8).stroke(Fur.line, lineWidth: 0.5 * k)
+                Oval(cx: 22, cy: 19, rx: 7, ry: 3).fill(Fur.cream)
+                WPFPath(data: "M4.5,7 L5.5,0.5 L10,4.5 Z M9.5,5 L12.5,0.5 L14.5,6 Z").fill(Fur.fur)
+                WPFPath(data: "M6,5.5 L6.5,2.5 L8.6,4.5 Z").fill(Fur.pink)
+                Oval(cx: 10, cy: 11, rx: 7, ry: 7).fill(Fur.fur)
+                Oval(cx: 10, cy: 11, rx: 7, ry: 7).stroke(Fur.line, lineWidth: 0.5 * k)
+                Oval(cx: 6, cy: 13.5, rx: 3.6, ry: 2.6).fill(Fur.cream)
+                Oval(cx: 8, cy: 10, rx: 1.2, ry: 1.6).fill(Fur.eye)
+                WPFPath(data: "M3,12.6 L4.4,12.6 L3.7,13.5 Z").fill(Fur.nose)
+            }
+            .frame(width: size, height: size, alignment: .topLeading)
+            .offset(y: phase ? -0.6 * k : 0)
+            .scaleEffect(x: facingRight ? -1 : 1, y: 1)
+            .frame(width: size, height: size * 0.75, alignment: .top)
+        }
+    }
+}
+
+/// Mây on her back, paws in the air, a little heart floating up (pointer close by in the panel).
+struct CatBelly: View {
+    var size: CGFloat = 24
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / 30)) { ctx in
+            let p = AnimClock.t(ctx.date).truncatingRemainder(dividingBy: 1.4) / 1.4
+            let k = size / 40
+            ZStack(alignment: .topLeading) {
+                ZStack(alignment: .topLeading) {
+                    WPFPath(data: "M35,24 C42,24 42,16 38,14").stroke(Fur.tail, style: StrokeStyle(lineWidth: 3 * k, lineCap: .round))
+                    Oval(cx: 22, cy: 22, rx: 13, ry: 7).fill(Fur.fur)
+                    Oval(cx: 22, cy: 19.5, rx: 9, ry: 4.2).fill(Fur.cream)
+                    ForEach(0..<4, id: \.self) { i in
+                        let paws: [(CGFloat, CGFloat, Double)] = [(14, 8, -18), (19, 7, -6), (24, 7, 8), (29, 8.5, 20)]
+                        RoundedRectangle(cornerRadius: 1.7 * k).fill(Fur.paw)
+                            .frame(width: 3.4 * k, height: 9 * k)
+                            .rotationEffect(.degrees(paws[i].2), anchor: UnitPoint(x: 0.5, y: 8 / 9))
+                            .offset(x: paws[i].0 * k, y: paws[i].1 * k)
+                    }
+                    WPFPath(data: "M2,20 L1,12 L7,15.5 Z M9,15 L11.5,9.5 L13.5,16 Z").fill(Fur.fur)
+                    Oval(cx: 8, cy: 21, rx: 7, ry: 7).fill(Fur.fur)
+                    Oval(cx: 8, cy: 24, rx: 3.8, ry: 2.6).fill(Fur.cream)
+                    WPFPath(data: "M3.6,20.5 Q5,19 6.4,20.5 M9.6,20.5 Q11,19 12.4,20.5").stroke(Fur.eye, style: StrokeStyle(lineWidth: 1 * k, lineCap: .round))
+                    Oval(cx: 3.5, cy: 23.5, rx: 1.6, ry: 1).fill(Fur.blush)
+                    Oval(cx: 12.5, cy: 23.5, rx: 1.6, ry: 1).fill(Fur.blush)
+                }
+                .offset(x: -1 * k, y: 8 * k)
+                WPFPath(data: "M30,4 C30,2 32.5,1.5 33,3.5 C33.5,1.5 36,2 36,4 C36,6 33,8 33,8 C33,8 30,6 30,4 Z").fill(Color(hex: "#FF5C7A"))
+                    .offset(y: (4 - 10 * p) * k).opacity(1 - p)
+            }
+            .frame(width: size, height: size, alignment: .topLeading)
         }
     }
 }

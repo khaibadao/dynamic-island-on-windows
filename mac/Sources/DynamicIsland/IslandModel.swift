@@ -97,6 +97,22 @@ final class IslandModel: ObservableObject {
     @Published var scheduleImportRequest = 0
     /// The open tab's own height (measured), so the panel fits it like on Windows.
     @Published var contentHeight: CGFloat = IslandModel.minContentHeight
+    // ── Tai thỏ & Mây (Windows: NotchEyes, MayWalker, MayPeek) ──
+    let eyes = EyesState()
+    /// Which end of the pill Mây peeks from; she strolls to the other end now and then.
+    @Published var catOnLeft = false
+    @Published var walk: WalkState?
+    /// The pointer is close to Mây in the open panel: she rolls over for a belly rub.
+    @Published var bellyUp = false
+    /// A video call (camera on): Mây sits still, no eyes, lighter effects.
+    @Published var inCall = false
+    /// The pointer is over a row that scrolls sideways itself (no tab swipe there).
+    var sidewaysScrollHere = false
+    var eyesTimer: Timer?
+    var walkTimer: Timer?
+    var eyesPending: String?
+    var lastFace: String?
+    var eyeWatch = EyeWatch()
 
     private var clock: Timer?
     private var bag = Set<AnyCancellable>()
@@ -106,7 +122,8 @@ final class IslandModel: ObservableObject {
     var collapsedWidth: CGFloat {
         if pop != nil { return notchSize.width + popExtra }
         let busy: Bool = music.track != nil || focus.running || focus.onBreak || quickTimer != nil
-        return notchSize.width + (alert != nil ? 280 : busy ? 124 : 0)
+        let eyesOut: CGFloat = eyes.visible && !busy && alert == nil ? 84 : 0
+        return notchSize.width + (alert != nil ? 280 : busy ? 124 : eyesOut)
     }
 
     private var popExtra: CGFloat {
@@ -141,11 +158,12 @@ final class IslandModel: ObservableObject {
     var catMood: CatMood {
         if let m = moodOverride { return m }
         let hour = Calendar.current.component(.hour, from: now)
-        let idle = (CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)) > 300
+        let idle = (CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)) > 600   // 10 minutes, as on Windows
         let pressing = deadlines.pressing
         if pressing && !idle { return .worried }
         if focus.onBreak { return .stretch }
         if focus.running { return focus.studying ? .study : .focus }
+        if inCall { return .still }
         if music.track?.playing == true { return .dance }
         if idle { return .sleep }
         if hour >= 23 || hour < 4 { return .yawn }
@@ -180,6 +198,7 @@ final class IslandModel: ObservableObject {
             let after = self.focus.focusedHours, before = after - Double(session.minutes) / 60
             let unlocked = session.success && TreeKind.allCases.contains { Double($0.unlockHours) > before && Double($0.unlockHours) <= after }
             self.moodFor(unlocked ? .excited : session.success ? .happy : .sad, seconds: unlocked ? 10 : session.success ? 8 : 10)
+            self.react(session.success ? "love" : "sad")
             if session.success { NSSound(named: "Glass")?.play() }
             // In Pomodoro the "rest now" message says the tree grew; one message, not two
             if session.success && self.focus.onBreak { return }
@@ -208,7 +227,7 @@ final class IslandModel: ObservableObject {
                         subtitle: "\(FocusService.rounds) phiên · \(FocusService.rounds * s.pomoStudy) phút học · \(FocusService.rounds) cây mới trong vườn",
                         symbol: "star.fill", tint: Color(hex: "#FFD60A"), tab: .focus)
         }
-        focus.onDistracted = { [weak self] name in self?.focusWidget?.nudge(name) }
+        focus.onDistracted = { [weak self] name in self?.focusWidget?.nudge(name); self?.react("angry") }
         let violet = Theme.deadlines, teal = Theme.schedule
         deadlines.onRemind = { [weak self] d, kind in
             let title = kind == "due" ? "Đến hạn: \(d.title)" : kind == "1h" ? "Còn 1 giờ: \(d.title)" : "Còn 1 ngày: \(d.title)"
@@ -265,6 +284,7 @@ final class IslandModel: ObservableObject {
                              clipboard.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
                              focus.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
                              deadlines.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
+                             eyes.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
                              schedule.objectWillChange.map { _ in () }.eraseToAnyPublisher())
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.objectWillChange.send() }
@@ -278,6 +298,7 @@ final class IslandModel: ObservableObject {
             self.quickTimerTick()
             if Int(self.now.timeIntervalSince1970) % 60 == 0 { self.weeklySummary() }
         }
+        startPet()
     }
 
     func alert(title: String, subtitle: String, symbol: String, tint: Color = .white, tab: IslandTab? = nil, bypassDnd: Bool = false,
@@ -305,6 +326,7 @@ final class IslandModel: ObservableObject {
         quickTimer = nil
         NSSound(named: "Glass")?.play()
         moodFor(.excited, seconds: 6)
+        react("surprise")
         alert(title: "Hết giờ ⏰", subtitle: "\(t.label) · \(t.minutes) phút đã xong", symbol: "timer", tint: Theme.timer, tab: .deadlines, bypassDnd: true)
     }
 

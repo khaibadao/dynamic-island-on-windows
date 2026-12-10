@@ -76,6 +76,8 @@ jobs:
           codesign --force --deep --sign - "$APP"
           codesign --verify --verbose "$APP"
           ditto -c -k --keepParent "$APP" build/DynamicIsland-mac.zip
+          # the app checks this before installing an update
+          (cd build && shasum -a 256 DynamicIsland-mac.zip | cut -d' ' -f1 > DynamicIsland-mac.zip.sha256)
           ls -la build
           echo "--- adapter self-check (no music playing on this machine, so 'null' is right):"
           /usr/bin/perl "$APP/Contents/Resources/mediaremote-adapter.pl" "$PWD/$APP/Contents/Frameworks/MediaRemoteAdapter.framework" get --no-artwork || echo "adapter check failed (exit $?)"
@@ -120,7 +122,9 @@ jobs:
           prerelease: true
           make_latest: false
           body_path: mac/RELEASE_NOTES.md
-          files: mac/build/DynamicIsland-mac.zip
+          files: |
+            mac/build/DynamicIsland-mac.zip
+            mac/build/DynamicIsland-mac.zip.sha256
 
       - name: Fail if a test failed
         if: steps.tests.outputs.ok != 'true'

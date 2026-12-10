@@ -30,19 +30,27 @@ enum Snapshot {
 
         var scenes: [(String, IslandModel)] = []
         var times: [String: TimeInterval] = [:]
+        // Settings are shared (Store.shared): keep each scene's own, and start the next one clean
+        var saved: [String: AppSettings] = [:]
+        let clean = Store.shared.s
+        func add(_ scene: (String, IslandModel)) {
+            saved[scene.0] = Store.shared.s
+            scenes.append(scene)
+            Store.shared.change { $0 = clean }
+        }
 
         let closed = model(); playing(closed)
-        scenes.append(("1-dong-co-nhac", closed))
+        add(("1-dong-co-nhac", closed))
 
         let alert = model(); playing(alert)
         alert.alert = IslandAlert(title: "Thì Vui Biết Mấy", subtitle: "The Flob ft. Phùng Khánh Linh", symbol: "music.note")
-        scenes.append(("2-bao-bai-moi", alert))
+        add(("2-bao-bai-moi", alert))
 
         // the open music tab at three moments, to see the notes, glows and Mây move
         for (i, t) in [0.0, 4.0, 8.0].enumerated() {
             let music = model(); playing(music); music.expanded = true; music.tab = .music
             let name = "3-mo-nhac-\(["a", "b", "c"][i])"
-            scenes.append((name, music)); times[name] = t
+            add((name, music)); times[name] = t
         }
         // a dark cover (like a night-time music video): the colours must still glow
         let dark = model(); playing(dark); dark.expanded = true; dark.tab = .music
@@ -50,33 +58,55 @@ enum Snapshot {
                                  playing: true, position: 181, duration: 284, app: "Microsoft Edge")
         dark.music.artwork = darkArt
         dark.music.palette = Palette.from(darkArt)
-        scenes.append(("3d-bia-toi", dark))
+        add(("3d-bia-toi", dark))
 
         let lyr = model(); playing(lyr); lyr.expanded = true; lyr.tab = .music
-        scenes.append(("3e-loi-bai-hat", lyr))
+        add(("3e-loi-bai-hat", lyr))
+        if only == "3e-loi-bai-hat" {
+            // made-up sample lines (pictures only; the app looks up the real ones)
+            LyricsPane.preset = Lyrics([LyricLine(150, "Dòng lời mẫu số một"), LyricLine(158, "Dòng lời mẫu số hai"),
+                                        LyricLine(166, "Dòng đang hát sáng lên"), LyricLine(176, "Dòng kế tiếp mờ hơn"),
+                                        LyricLine(184, "Bấm vào dòng nào là nhảy tới đó"), LyricLine(192, "Dòng cuối")],
+                                       synced: true, source: "LRCLIB")
+            LyricsPane.presetKey = "Thì Vui Biết Mấy|The Flob ft. Phùng Khánh Linh"
+        }
         let vol = model(); playing(vol); vol.pop = .volume(0.62, false)
-        scenes.append(("1b-am-luong", vol))
+        add(("1b-am-luong", vol))
         let hs = model(); hs.pop = .headset(name: "AirPods Pro của Khai", percent: 78, parts: 2, low: false)
-        scenes.append(("1c-tai-nghe", hs))
+        add(("1c-tai-nghe", hs))
         let tm = model(); tm.startQuickTimer(minutes: 15, label: "Nấu mì")
-        scenes.append(("1d-hen-gio", tm))
+        add(("1d-hen-gio", tm))
+        // Tai thỏ: eyes on the bare notch (a face at its peak), following the pointer, and Mây strolling
+        for (name, face, at) in [("1e-mat-vui", "happy", 1.2), ("1f-mat-tim", "love", 1.0), ("1g-mat-ngac-nhien", "surprise", 0.9),
+                                 ("1h-mat-hon", "angry", 1.0), ("1i-mat-chong-mat", "dizzy", 1.2), ("1j-mat-buon-ngu", "sleepy", 2.6)] {
+            let e = model(); e.eyes.play(face); e.eyes.started = Date().addingTimeInterval(-at)
+            add((name, e))
+        }
+        let follow = model(); playing(follow); follow.eyes.following = true; follow.eyes.look = CGPoint(x: -0.7, y: 0.5)
+        add(("1k-mat-nhin-theo", follow))
+        let stroll = model(); playing(stroll); stroll.walk = WalkState(start: Date().addingTimeInterval(-0.7), toLeft: false)
+        add(("1l-may-di-dao", stroll))
+        let leftCat = model(); playing(leftCat); leftCat.catOnLeft = true; leftCat.focus.preview(sessions: sampleForest(), running: nil)
+        add(("1m-may-ben-trai", leftCat))
+        let belly = model(); playing(belly); belly.expanded = true; belly.tab = .music; belly.bellyUp = true
+        add(("3f-may-nam-ngua", belly))
 
         let noMusic = model(); noMusic.expanded = true; noMusic.tab = .music; noMusic.moodOverride = .idle
-        scenes.append(("4-mo-chua-co-nhac", noMusic))
+        add(("4-mo-chua-co-nhac", noMusic))
 
         let focus = model(); playing(focus); focus.expanded = true; focus.tab = .focus
         focus.focus.preview(sessions: sampleForest(), running: (50, 0.6, .Cherry))
         focus.moodOverride = .focus
-        scenes.append(("5-trong-cay", focus))
+        add(("5-trong-cay", focus))
 
         let pick = model(); pick.expanded = true; pick.tab = .focus; pick.moodOverride = .idle
         pick.focus.preview(sessions: sampleForest(), running: nil)
         pick.focusView = "pick"
-        scenes.append(("5b-chon-cay", pick))
+        add(("5b-chon-cay", pick))
         let st = model(); st.expanded = true; st.tab = .focus; st.moodOverride = .idle
         st.focus.preview(sessions: sampleForest(), running: nil)
         st.focusView = "stats"
-        scenes.append(("5c-thong-ke", st))
+        add(("5c-thong-ke", st))
 
         let clip = model(); playing(clip); clip.expanded = true; clip.tab = .clipboard
         let shotID = UUID()
@@ -86,7 +116,7 @@ enum Snapshot {
             ClipItem(id: shotID, time: Date().addingTimeInterval(-900), imageFile: "x.bin", source: "Chụp màn hình"),
             ClipItem(time: Date().addingTimeInterval(-7200), text: "DE210098_LeKhai", pinned: true, source: "Notes"),
         ], images: [shotID: art])
-        scenes.append(("6-copy", clip))
+        add(("6-copy", clip))
 
         // Hạn chót and Lịch học read the settings: fill them with a sample week
         let now = Calendar.current.date(bySettingHour: 15, minute: 43, second: 0, of: Date()) ?? Date()
@@ -111,10 +141,10 @@ enum Snapshot {
         }
         let dl = model(); dl.expanded = true; dl.tab = .deadlines; dl.moodOverride = .worried
         dl.startQuickTimer(minutes: 15, label: "Nấu mì")
-        scenes.append(("7-han-chot", dl))
+        add(("7-han-chot", dl))
 
         let sc = model(); sc.expanded = true; sc.tab = .schedule; sc.moodOverride = .study
-        scenes.append(("8-lich-hoc", sc))
+        add(("8-lich-hoc", sc))
 
         // single pieces, to find what a Mac without a graphics chip can't draw
         var parts: [(String, AnyView)] = [
@@ -127,6 +157,12 @@ enum Snapshot {
                 TreeView(kind: .Cherry, dead: true, at: 1.0); TreeView(kind: .Maple, animated: false)
             })),
             ("p-slider", AnyView(ThinSlider(value: .constant(0.5)).frame(width: 120))),
+            ("p-mat", AnyView(eyeSheet())),
+            ("p-may", AnyView(HStack(spacing: 14) {
+                MayWalker(facingRight: false, size: 40); MayWalker(facingRight: true, size: 40); CatBelly(size: 44)
+            })),
+            ("p-cai-dat", AnyView(SettingsView(store: Store.shared).frame(height: 440))),
+            ("p-ban-moi", AnyView(UpdateView(updater: sampleUpdate()))),
         ]
         if only == "list" {
             print((scenes.map(\.0) + parts.map(\.0)).joined(separator: " "))
@@ -141,8 +177,9 @@ enum Snapshot {
                 try? png.write(to: folder.appendingPathComponent("\(name).png")); print("wrote \(name).png")
             }
         }
-        if only == "3e-loi-bai-hat" { Store.shared.change { $0.lyricsOpen = true } }
         for (name, m) in scenes {
+            if let st = saved[name] { Store.shared.change { $0 = st } }
+            if name == "3e-loi-bai-hat" { Store.shared.change { $0.lyricsOpen = true } }
             AnimClock.fixed = times[name] ?? 2.0
             let view = ZStack(alignment: .top) {
                 Desktop()
@@ -162,6 +199,31 @@ enum Snapshot {
                 print("could not draw \(name)")
             }
         }
+    }
+
+    /// Every expression at its fullest moment, left and right eye.
+    static func eyeSheet() -> some View {
+        let peaks: [(String, Double)] = [("blink", 1.38), ("look", 1.0), ("happy", 1.2), ("wink", 1.5), ("surprise", 1.0), ("love", 1.0),
+                                         ("sleepy", 2.6), ("angry", 1.0), ("sad", 1.0), ("suspicious", 1.0), ("dizzy", 1.0)]
+        return VStack(alignment: .leading, spacing: 8) {
+            ForEach(0..<peaks.count, id: \.self) { i in
+                let (l, r, rot, _) = EyeBook.sample(EyeBook.all[peaks[i].0]!, peaks[i].1)
+                HStack(spacing: 10) {
+                    HStack(spacing: 6) { EyeView(e: l, left: true, height: 26); EyeView(e: r, left: false, height: 26) }
+                        .rotationEffect(.degrees(rot))
+                        .padding(6).background(RoundedRectangle(cornerRadius: 10).fill(Color.black))
+                    Text(EyeBook.all[peaks[i].0]!.name).font(.system(size: 12)).foregroundStyle(.white)
+                }
+            }
+        }
+        .padding(10).background(Color(white: 0.16))
+    }
+
+    static func sampleUpdate() -> Updater {
+        let u = Updater()
+        u.found = Updater.Release(version: "0.3.0", notes: "## Có gì mới\n- **Tai thỏ có mắt**: nhìn theo chuột, chóng mặt khi lắc chuột\n- Mây đi dạo dọc viên thuốc\n- Cài đặt & quyền riêng tư",
+                                  zip: URL(string: "https://example.com/a.zip")!, sha: nil)
+        return u
     }
 
     /// With a graphics chip, SwiftUI draws it itself; on Macs without one (GitHub's Intel

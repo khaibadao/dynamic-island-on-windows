@@ -43,10 +43,20 @@ struct ExpandedView: View {
     // ── Status row, left and right of the notch ──
     private var header: some View {
         HStack(spacing: 0) {
-            MayCat(mood: model.catMood, size: 24)
-                .frame(width: 44, alignment: .center)
+            Group {
+                if model.bellyUp && !model.inCall { CatBelly(size: 26 * model.catGrowth) }
+                else { MayCat(mood: model.catMood, size: 24 * model.catGrowth) }
+            }
+                .frame(width: 44, height: 30, alignment: .center)
+                .background(
+                    // Pointer close to her (≈18 px around) → she rolls over for a belly rub
+                    Color.white.opacity(0.001).frame(width: 80, height: 64)
+                        .onHover { over in if model.bellyUp != over { model.bellyUp = over } }
+                )
+                .contentShape(Rectangle())
+                .onTapGesture { model.bellyUp = false; model.moodFor(.happy, seconds: 2.5) }   // a pat on the head
                 .padding(.trailing, 2)
-                .help(model.catMood.caption)
+                .help(model.catTooltip)
             Text(VN.time.string(from: model.now))
                 .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).monospacedDigit()
             if let b = model.battery {
@@ -257,8 +267,11 @@ enum MarqueeClock {
 /// middle, the rest dim; click a line to jump there. Plain lyrics are shown as text.
 struct LyricsPane: View {
     @EnvironmentObject var model: IslandModel
-    @State private var lyrics: Lyrics?
-    @State private var key = ""
+    @State private var lyrics: Lyrics? = LyricsPane.preset
+    @State private var key = LyricsPane.preset == nil ? "" : LyricsPane.presetKey
+    /// Pictures: sample lines instead of a lookup.
+    static var preset: Lyrics?
+    static var presetKey = ""
 
     var body: some View {
         let t = model.music.track
