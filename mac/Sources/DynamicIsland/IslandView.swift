@@ -63,8 +63,16 @@ struct IslandView: View {
             VStack(spacing: 0) {
                 CollapsedView().frame(height: model.notchSize.height)
                 HStack(spacing: 10) {
-                    Image(systemName: a.symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(a.tint)
-                        .frame(width: 30, height: 30).background(Circle().fill(Color.white.opacity(0.12)))
+                    Group {
+                        if let k = a.tree {
+                            TreeView(kind: k, dead: a.treeDead, animated: false, size: 26)
+                                .frame(width: 30, height: 30).background(Circle().fill(a.treeDead ? Theme.rgb(0x3A, 0x2E, 0x26) : Theme.rgb(0x1F, 0x3A, 0x2A)))
+                                .clipShape(Circle())
+                        } else {
+                            Image(systemName: a.symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(a.tint)
+                                .frame(width: 30, height: 30).background(Circle().fill(Color.white.opacity(0.12)))
+                        }
+                    }
                     VStack(alignment: .leading, spacing: 1) {
                         Text(a.title).font(Theme.font(13, .semibold)).foregroundStyle(.white).lineLimit(1)
                         Text(a.subtitle).font(Theme.font(11.5)).foregroundStyle(Theme.dim).lineLimit(1)
@@ -88,13 +96,13 @@ struct CollapsedView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            if model.focus.running {
-                Image(systemName: model.focus.resting ? "cup.and.saucer.fill" : "leaf.fill")
+            if (model.focus.running || model.focus.onBreak) {
+                Image(systemName: model.focus.onBreak ? "cup.and.saucer.fill" : "leaf.fill")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(model.focus.resting ? Theme.timer : Theme.focus)
+                    .foregroundStyle(model.focus.onBreak ? Theme.timer : Theme.focus)
                     .frame(width: 24)
                 Spacer()
-                Text(clock(model.focus.remaining)).font(Theme.digits(12)).foregroundStyle(.white)
+                Text(clock(model.focus.onBreak ? model.focus.breakRemaining : model.focus.remaining)).font(Theme.digits(12)).foregroundStyle(.white)
                 MayPeek(mood: model.catMood, size: 22).padding(.leading, 6)
             } else if let t = model.music.track {
                 Artwork(image: model.music.artwork, size: 22)

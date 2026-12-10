@@ -56,9 +56,18 @@ enum Snapshot {
         scenes.append(("4-mo-chua-co-nhac", noMusic))
 
         let focus = model(); playing(focus); focus.expanded = true; focus.tab = .focus
-        focus.focus.preview(remaining: 19 * 60 + 44, length: 50 * 60)
+        focus.focus.preview(sessions: sampleForest(), running: (50, 0.6, .Cherry))
         focus.moodOverride = .focus
         scenes.append(("5-trong-cay", focus))
+
+        let pick = model(); pick.expanded = true; pick.tab = .focus; pick.moodOverride = .idle
+        pick.focus.preview(sessions: sampleForest(), running: nil)
+        pick.focusView = "pick"
+        scenes.append(("5b-chon-cay", pick))
+        let st = model(); st.expanded = true; st.tab = .focus; st.moodOverride = .idle
+        st.focus.preview(sessions: sampleForest(), running: nil)
+        st.focusView = "stats"
+        scenes.append(("5c-thong-ke", st))
 
         let clip = model(); playing(clip); clip.expanded = true; clip.tab = .clipboard
         clip.clipboard.preview([
@@ -102,7 +111,11 @@ enum Snapshot {
             ("p-cat-moods", AnyView(catSheet())),
             ("p-wave", AnyView(WavySeekBar(progress: 0.6, playing: true).frame(width: 300, height: 20))),
             ("p-ambient", AnyView(AmbientBackdrop(palette: Palette.from(art), moving: false).frame(width: 600, height: 260))),
-            ("p-tree", AnyView(Tree(growth: 0.7).frame(width: 80, height: 80))),
+            ("p-trees", AnyView(HStack(spacing: 4) { ForEach(TreeKind.allCases, id: \.self) { k in TreeView(kind: k, at: 1.0) } })),
+            ("p-trees-small", AnyView(HStack(spacing: 4) {
+                TreeView(kind: .Oak, growth: 0.1, at: 1.0); TreeView(kind: .Oak, growth: 0.5, at: 1.0)
+                TreeView(kind: .Cherry, dead: true, at: 1.0); TreeView(kind: .Maple, animated: false)
+            })),
             ("p-slider", AnyView(ThinSlider(value: .constant(0.5)).frame(width: 120))),
         ]
         if only == "list" {
@@ -254,5 +267,21 @@ extension Snapshot {
         NSBezierPath(rect: NSRect(x: 190, y: 50, width: 30, height: 150)).fill()
         img.unlockFocus()
         return img
+    }
+}
+
+extension Snapshot {
+    /// A few weeks of trees, for the garden and the chart.
+    static func sampleForest() -> [FocusSession] {
+        var out: [FocusSession] = []
+        let kinds: [TreeKind] = [.Oak, .Pine, .Cherry, .Cactus, .Orange, .Oak, .Cherry, .Pine]
+        for d in 0..<20 {
+            let day = Days.add(-d, to: Days.startOfDay(Date()))
+            for k in 0..<(d % 3 + 1) {
+                out.append(FocusSession(start: day.addingTimeInterval(Double(8 + k * 3) * 3600), minutes: [25, 45, 50, 90][(d + k) % 4],
+                                        success: (d + k) % 7 != 3, kind: kinds[(d * 2 + k) % kinds.count].rawValue))
+            }
+        }
+        return out.sorted { $0.start < $1.start }
     }
 }

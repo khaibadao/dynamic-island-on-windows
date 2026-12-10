@@ -44,6 +44,9 @@ struct IslandAlert: Identifiable, Equatable {
     var tint: Color = .white
     /// Opening the panel while it shows goes to this tab (Windows: a click on it).
     var tab: IslandTab?
+    /// A tree as the picture (Trồng cây messages).
+    var tree: TreeKind?
+    var treeDead = false
 }
 
 /// A quick countdown typed into Hạn chót ("15p nấu mì").
@@ -72,7 +75,11 @@ final class IslandModel: ObservableObject {
     let focus = FocusService()
     let deadlines = DeadlineService()
     let schedule = ScheduleService()
+    /// The small floating card while a tree grows.
+    var focusWidget: FocusWidget?
     @Published var quickTimer: QuickTimerState?
+    /// Trồng cây's view: plant | pick | stats | deep.
+    @Published var focusView = "plant"
     /// ⌃⌥N: Hạn chót opens with the cursor in the box.
     @Published var quickNoteRequest = 0
     /// A file dragged over the panel: Lịch học opens its import view.
@@ -86,7 +93,7 @@ final class IslandModel: ObservableObject {
 
     /// Closed: the notch, a little wider when there's something to show beside it.
     var collapsedWidth: CGFloat {
-        notchSize.width + (alert != nil ? 280 : (music.track != nil || focus.running) ? 124 : 0)
+        notchSize.width + (alert != nil ? 280 : (music.track != nil || focus.running || focus.onBreak || quickTimer != nil) ? 124 : 0)
     }
 
     /// The status row shares the notch's band at the top of the screen.
@@ -108,8 +115,8 @@ final class IslandModel: ObservableObject {
         let idle = (CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)) > 300
         let pressing = deadlines.pressing
         if pressing && !idle { return .worried }
-        if focus.running && focus.resting { return .stretch }
-        if focus.running { return focus.pomodoro ? .study : .focus }
+        if focus.onBreak { return .stretch }
+        if focus.running { return focus.studying ? .study : .focus }
         if music.track?.playing == true { return .dance }
         if idle { return .sleep }
         if hour >= 23 || hour < 4 { return .yawn }
@@ -139,7 +146,40 @@ final class IslandModel: ObservableObject {
     func start() {
         music.start()
         clipboard.start()
-        focus.onFinish = { [weak self] message in self?.alert(title: message.0, subtitle: message.1, symbol: "leaf.fill") }
+        focus.onFinished = { [weak self] session in
+            guard let self else { return }
+            let after = self.focus.focusedHours, before = after - Double(session.minutes) / 60
+            let unlocked = session.success && TreeKind.allCases.contains { Double($0.unlockHours) > before && Double($0.unlockHours) <= after }
+            self.moodFor(unlocked ? .excited : session.success ? .happy : .sad, seconds: unlocked ? 10 : session.success ? 8 : 10)
+            if session.success { NSSound(named: "Glass")?.play() }
+            // In Pomodoro the "rest now" message says the tree grew; one message, not two
+            if session.success && self.focus.onBreak { return }
+            let grown = self.focus.today().filter(\.success).count
+            self.alert(title: session.success ? "\(session.treeKind.name) đã lớn!" : "Cây đã chết",
+                       subtitle: session.success ? "Bạn đã tập trung \(session.minutes) phút · Hôm nay đã trồng \(grown) cây"
+                                                 : "Bạn đã bỏ cuộc giữa chừng. Lần sau cố lên nhé!",
+                       symbol: "leaf.fill", tint: Theme.focus, tab: .focus, tree: session.treeKind, treeDead: !session.success)
+        }
+        focus.onBreakStarted = { [weak self] round, minutes, last in
+            guard let self else { return }
+            self.alert(title: last ? "Xong cả \(FocusService.rounds) phiên! Nghỉ dài \(minutes) phút" : "Nghỉ \(minutes) phút nhé",
+                       subtitle: last ? "Giỏi lắm! Đi lại, uống nước, cho mắt nghỉ một chút"
+                                      : "Xong phiên \(round)/\(FocusService.rounds) · \(self.focus.currentKind.name) đã lớn · đứng dậy vươn vai",
+                       symbol: "cup.and.saucer.fill", tint: Theme.focus, tab: .focus, tree: TreeKind.parse(Store.shared.s.pomoKind))
+        }
+        focus.onRoundStarted = { [weak self] round in
+            self?.alert(title: "Vào phiên \(round)/\(FocusService.rounds)", subtitle: "\(Store.shared.s.pomoStudy) phút · một cây mới đang lớn",
+                        symbol: "leaf.fill", tint: Theme.focus, tab: .focus)
+        }
+        focus.onCycleDone = { [weak self] in
+            NSSound(named: "Glass")?.play()
+            self?.moodFor(.excited, seconds: 10)
+            let s = Store.shared.s
+            self?.alert(title: "Hoàn thành một vòng Pomodoro 🎉",
+                        subtitle: "\(FocusService.rounds) phiên · \(FocusService.rounds * s.pomoStudy) phút học · \(FocusService.rounds) cây mới trong vườn",
+                        symbol: "star.fill", tint: Color(hex: "#FFD60A"), tab: .focus)
+        }
+        focus.onDistracted = { [weak self] name in self?.focusWidget?.nudge(name) }
         let violet = Theme.deadlines, teal = Theme.schedule
         deadlines.onRemind = { [weak self] d, kind in
             let title = kind == "due" ? "Đến hạn: \(d.title)" : kind == "1h" ? "Còn 1 giờ: \(d.title)" : "Còn 1 ngày: \(d.title)"
@@ -196,14 +236,16 @@ final class IslandModel: ObservableObject {
             if Int(self.now.timeIntervalSince1970) % 30 == 0 { self.battery = SystemInfo.battery() }
             self.focus.tick()
             self.quickTimerTick()
+            if Int(self.now.timeIntervalSince1970) % 60 == 0 { self.weeklySummary() }
         }
     }
 
-    func alert(title: String, subtitle: String, symbol: String, tint: Color = .white, tab: IslandTab? = nil, bypassDnd: Bool = false) {
+    func alert(title: String, subtitle: String, symbol: String, tint: Color = .white, tab: IslandTab? = nil, bypassDnd: Bool = false,
+               tree: TreeKind? = nil, treeDead: Bool = false) {
         if Store.shared.s.doNotDisturb && !bypassDnd { return }
         DispatchQueue.main.async {
             withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) {
-                self.alert = IslandAlert(title: title, subtitle: subtitle, symbol: symbol, tint: tint, tab: tab)
+                self.alert = IslandAlert(title: title, subtitle: subtitle, symbol: symbol, tint: tint, tab: tab, tree: tree, treeDead: treeDead)
             }
             self.alertTimer?.invalidate()
             self.alertTimer = Timer.scheduledTimer(withTimeInterval: 4.5, repeats: false) { [weak self] _ in
@@ -240,5 +282,29 @@ final class IslandModel: ObservableObject {
         expanded = true
         NSApp.activate(ignoringOtherApps: true)
         quickNoteRequest += 1
+    }
+
+    /// Sunday from 19:00, once: hours of focus, trees, streak and the best day of the week.
+    func weeklySummary() {
+        let now = Date(), cal = Days.calendar
+        guard cal.component(.weekday, from: now) == 1, cal.component(.hour, from: now) >= 19 else { return }
+        if let d = Store.shared.s.weeklySummaryDay, Days.startOfDay(d) == Days.startOfDay(now) { return }
+        Store.shared.change { $0.weeklySummaryDay = Days.startOfDay(now) }
+        let monday = Days.add(-6, to: Days.startOfDay(now))
+        let days = focus.lastDays(7)
+        let minutes = days.reduce(0) { $0 + $1.minutes }, trees = days.reduce(0) { $0 + $1.trees }
+        let best = days.max { $0.minutes < $1.minutes }!
+        let names = ["Chủ nhật", "Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7"]
+        let classes = Store.shared.s.schedule.filter { $0.date == nil || ($0.date! >= monday && $0.date! <= Days.startOfDay(now)) }.count
+        var parts: [String] = []
+        if minutes > 0 { parts.append((minutes >= 60 ? "\(minutes / 60) giờ \(String(format: "%02d", minutes % 60)) phút" : "\(minutes) phút") + " tập trung") }
+        if trees > 0 { parts.append("\(trees) cây") }
+        let streak = focus.streak()
+        if streak >= 2 { parts.append("chuỗi \(streak) ngày") }
+        if best.minutes > 0 { parts.append("chăm nhất: \(names[cal.component(.weekday, from: best.day) - 1])") }
+        if classes > 0 { parts.append("\(classes) buổi học") }
+        alert(title: minutes > 0 ? "Tuần này của bạn" : "Tuần này chưa trồng cây nào",
+              subtitle: parts.isEmpty ? "Tuần sau thử một vòng Pomodoro nhé, Mây chờ đó!" : parts.joined(separator: " · "),
+              symbol: "chart.bar.fill", tint: Theme.focus, tab: .focus)
     }
 }

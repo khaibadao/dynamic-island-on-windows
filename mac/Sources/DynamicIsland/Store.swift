@@ -35,7 +35,7 @@ struct AppSettings: Codable {
     var lastFocusMinutes = 25
     var lastTreeKind: String?
     var deepFocus = true
-    var deepFocusList: [String] = []
+    var deepFocusList: [String] = FocusService.defaultDistractions
     var focusMode = "free"
     var pomoPlan = "short"
     var pomoCustomStudy = 30

@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         notch = NotchController(model: model)
         model.start()
+        model.focusWidget = FocusWidget(model: model)
         makeStatusItem()
 
         // First run: start with the Mac from now on (it can be switched off in the menu)
