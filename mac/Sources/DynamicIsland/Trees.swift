@@ -177,10 +177,12 @@ struct TreeArt {
         var r = Seeded(seed)
         let tx = x + lean
         var parts: [Part] = []
-        parts.append(P("M\(F(x - w / 2)),\(F(bottom)) C\(F(x - w / 2)),\(F(bottom - 18)) \(F(tx - w / 4)),\(F(top + 14)) \(F(tx - w / 5)),\(F(top)) " +
-                       "L\(F(tx + w / 5)),\(F(top)) C\(F(tx + w / 4)),\(F(top + 14)) \(F(x + w / 2)),\(F(bottom - 18)) \(F(x + w / 2)),\(F(bottom)) " +
-                       "Q\(F(x + w * 0.9)),\(F(bottom + 1.5)) \(F(x + w * 1.1)),\(F(bottom + 1)) L\(F(x - w * 1.1)),\(F(bottom + 1)) Q\(F(x - w * 0.9)),\(F(bottom + 1.5)) \(F(x - w / 2)),\(F(bottom)) Z",
-                       across(dark, mid, light)))
+        let hw: Double = w / 2, qw: Double = w / 4, fw: Double = w / 5
+        var d: String = "M\(F(x - hw)),\(F(bottom)) C\(F(x - hw)),\(F(bottom - 18)) \(F(tx - qw)),\(F(top + 14)) \(F(tx - fw)),\(F(top)) "
+        d += "L\(F(tx + fw)),\(F(top)) C\(F(tx + qw)),\(F(top + 14)) \(F(x + hw)),\(F(bottom - 18)) \(F(x + hw)),\(F(bottom)) "
+        let w9: Double = w * 0.9, w11: Double = w * 1.1
+        d += "Q\(F(x + w9)),\(F(bottom + 1.5)) \(F(x + w11)),\(F(bottom + 1)) L\(F(x - w11)),\(F(bottom + 1)) Q\(F(x - w9)),\(F(bottom + 1.5)) \(F(x - hw)),\(F(bottom)) Z"
+        parts.append(P(d, across(dark, mid, light)))
         for i in 0..<branches {
             let side: Double = i % 2 == 1 ? 1 : -1
             let y = top + 8 + Double(i) * 6 + r.next() * 4, len = 9 + r.next() * 6
@@ -273,8 +275,17 @@ struct TreeArt {
                 let (top, bottom, hw) = tiers[i]
                 let teeth = 4 + i
                 var hem: [(Double, Double)] = []
-                for k in 0...teeth { hem.append((50 - hw + 2 * hw * Double(k) / Double(teeth), bottom + (k % 2 == 1 ? -3.2 : 0) + (r.next() - 0.5) * 0.8)) }
-                func outline(_ pts: [(Double, Double)]) -> String { "M50,\(F(top)) " + pts.map { "L\(F($0.0)),\(F($0.1))" }.joined(separator: " ") + " Z" }
+                for k in 0...teeth {
+                    let hx: Double = 50 - hw + 2 * hw * Double(k) / Double(teeth)
+                    let notch: Double = k % 2 == 1 ? -3.2 : 0
+                    let jitter: Double = (r.next() - 0.5) * 0.8
+                    hem.append((hx, bottom + notch + jitter))
+                }
+                func outline(_ pts: [(Double, Double)]) -> String {
+                    var s: String = "M50,\(F(top)) "
+                    for p in pts { s += "L\(F(p.0)),\(F(p.1)) " }
+                    return s + "Z"
+                }
                 let left = hem.filter { $0.0 <= 50.01 } + [(50, bottom - 3)]
                 tree.append(P(outline(hem), hex("#1A5F6B")))
                 tree.append(P(outline(left), hex(i < 2 ? "#4FB0B9" : "#2A8592")))
@@ -436,21 +447,23 @@ struct PartView: View {
         case let .shape(path, fill, stroke, width, opacity, dash):
             ShapePart(path: path, fill: fill, stroke: stroke, width: width, dash: dash).opacity(opacity)
         case let .group(parts):
-            ZStack(alignment: .topLeading) { ForEach(0..<parts.count, id: \.self) { PartView(part: parts[$0], t: t, animated: animated) } }
+            ZStack(alignment: .topLeading) { ForEach(0..<parts.count, id: \.self) { i in AnyView(PartView(part: parts[i], t: t, animated: animated)) } }
                 .frame(width: 100, height: 110, alignment: .topLeading)
         case let .sway(parts, cx, cy, angle, seconds, delay):
-            ZStack(alignment: .topLeading) { ForEach(0..<parts.count, id: \.self) { PartView(part: parts[$0], t: t, animated: animated) } }
+            let a: Double = animated ? AnimClock.swing(t, -angle, angle, seconds / 2, delay: delay) : 0
+            ZStack(alignment: .topLeading) { ForEach(0..<parts.count, id: \.self) { i in AnyView(PartView(part: parts[i], t: t, animated: animated)) } }
                 .frame(width: 100, height: 110, alignment: .topLeading)
-                .rotationEffect(.degrees(animated ? AnimClock.swing(t, -angle, angle, seconds / 2, delay: delay) : 0),
-                                anchor: UnitPoint(x: cx / 100, y: cy / 110))
+                .rotationEffect(.degrees(a), anchor: UnitPoint(x: cx / 100, y: cy / 110))
         case let .blink(inner, from, to, half, delay, still):
-            PartView(part: inner, t: t, animated: animated).opacity(animated ? AnimClock.swing(t, from, to, half, delay: delay) : still)
+            let o: Double = animated ? AnimClock.swing(t, from, to, half, delay: delay) : still
+            AnyView(PartView(part: inner, t: t, animated: animated)).opacity(o)
         case let .falling(path, colour, x, y, dx, delay):
-            let k = ((t + delay).truncatingRemainder(dividingBy: 5)) / 5
-            let fade = k < 0.1 ? k / 0.1 : 1 - (k - 0.1) / 0.9
-            ShapePart(path: path.applying(CGAffineTransform(translationX: x, y: y).rotated(by: 220 * k * .pi / 180).translatedBy(x: -x, y: -y)),
-                      fill: .solid(colour), stroke: nil, width: 0, dash: nil)
-                .offset(x: dx * k, y: 70 * k)
+            let k: Double = ((t + delay).truncatingRemainder(dividingBy: 5)) / 5
+            let fade: Double = k < 0.1 ? k / 0.1 : 1 - (k - 0.1) / 0.9
+            let angle: CGFloat = CGFloat(220 * k * Double.pi / 180)
+            let spun: Path = path.applying(CGAffineTransform(translationX: x, y: y).rotated(by: angle).translatedBy(x: -x, y: -y))
+            ShapePart(path: spun, fill: .solid(colour), stroke: nil, width: 0, dash: nil)
+                .offset(x: dx * CGFloat(k), y: 70 * CGFloat(k))
                 .opacity(fade)
         }
     }

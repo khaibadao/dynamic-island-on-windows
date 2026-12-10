@@ -70,12 +70,13 @@ enum Snapshot {
         scenes.append(("5c-thong-ke", st))
 
         let clip = model(); playing(clip); clip.expanded = true; clip.tab = .clipboard
+        let shotID = UUID()
         clip.clipboard.preview([
-            ClipItem(text: "https://github.com/khaibadao/dynamic-island-on-windows"),
-            ClipItem(text: "Nộp báo cáo lab OSG202 trước 23h59 thứ Sáu"),
-            ClipItem(image: art.pngData()),
-            ClipItem(text: "DE210098_LeKhai"),
-        ])
+            ClipItem(time: Date().addingTimeInterval(-30), text: "https://github.com/khaibadao/dynamic-island-on-windows", source: "Microsoft Edge"),
+            ClipItem(time: Date().addingTimeInterval(-400), text: "Nộp báo cáo lab OSG202 trước 23h59 thứ Sáu", source: "Messenger"),
+            ClipItem(id: shotID, time: Date().addingTimeInterval(-900), imageFile: "x.bin", source: "Chụp màn hình"),
+            ClipItem(time: Date().addingTimeInterval(-7200), text: "DE210098_LeKhai", pinned: true, source: "Notes"),
+        ], images: [shotID: art])
         scenes.append(("6-copy", clip))
 
         // Hạn chót and Lịch học read the settings: fill them with a sample week

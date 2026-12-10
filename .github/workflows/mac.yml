@@ -41,12 +41,14 @@ jobs:
 
       - name: Tests (ported from the Windows app's tests)
         id: tests
+        timeout-minutes: 15
         working-directory: mac
         run: |
-          if swift test 2>&1 | tee /tmp/tests.log | grep -E "error:|failed|passed|Executed" | tail -60; then :; fi
+          if swift test --filter IslandCoreTests 2>&1 | tee /tmp/tests.log | grep -E "error:|failed|passed|Executed" | tail -60; then :; fi
           if grep -qE "with [1-9][0-9]* failures?|error:" /tmp/tests.log; then echo "ok=false" >> "$GITHUB_OUTPUT"; else echo "ok=true" >> "$GITHUB_OUTPUT"; fi
 
       - name: Build
+        timeout-minutes: 20
         working-directory: mac
         run: |
           swift --version

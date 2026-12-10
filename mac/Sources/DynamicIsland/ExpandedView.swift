@@ -177,53 +177,6 @@ struct EmptyNote: View {
     }
 }
 
-// ── Copy ──
-struct ClipboardTab: View {
-    @EnvironmentObject var model: IslandModel
-    @State private var copied: UUID?
-
-    var body: some View {
-        if model.clipboard.items.isEmpty {
-            EmptyNote(symbol: "doc.on.clipboard", title: "Chưa copy gì", text: "Những gì bạn copy (chữ và ảnh) sẽ hiện ở đây. Bấm vào một mục để copy lại, kéo để thả ra chỗ khác.")
-        } else {
-            ScrollView(showsIndicators: false) {
-                LazyVStack(spacing: 5) {
-                    ForEach(model.clipboard.items) { item in row(item) }
-                }
-            }
-        }
-    }
-
-    private func row(_ item: ClipItem) -> some View {
-        HStack(spacing: 10) {
-            if let d = item.image, let img = NSImage(data: d) {
-                Image(nsImage: img).resizable().scaledToFill().frame(width: 46, height: 32).clipShape(RoundedRectangle(cornerRadius: 6))
-                Text("Ảnh").font(Theme.font(12)).foregroundStyle(Theme.dim)
-            } else {
-                Text(item.text ?? "").font(Theme.font(12)).foregroundStyle(.white).lineLimit(2)
-            }
-            Spacer()
-            if copied == item.id { Text("Đã chép").font(Theme.font(10.5, .semibold)).foregroundStyle(Theme.focus) }
-            Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.faint)
-                .padding(4).contentShape(Rectangle()).tap { model.clipboard.remove(item) }
-        }
-        .padding(.horizontal, 10).padding(.vertical, 7)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(copied == item.id ? 0.14 : 0.07)))
-        .contentShape(Rectangle())
-        .tap {
-            model.clipboard.copy(item)
-            copied = model.clipboard.items.first?.id
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { copied = nil }
-        }
-        .onDrag {
-            if let t = item.text { return NSItemProvider(object: t as NSString) }
-            if let d = item.image, let img = NSImage(data: d) { return NSItemProvider(object: img) }
-            return NSItemProvider()
-        }
-    }
-}
-
-
 struct ContentHeightKey: PreferenceKey {
     static var defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }

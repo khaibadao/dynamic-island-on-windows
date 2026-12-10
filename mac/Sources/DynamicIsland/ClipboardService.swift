@@ -1,78 +1,222 @@
 import AppKit
+import CryptoKit
+import Security
 
+/// One copied text or image (Windows: ClipItem).
 struct ClipItem: Identifiable, Codable, Equatable {
     var id = UUID()
+    var time = Date()
     var text: String?
-    var image: Data?          // PNG, kept only while the app runs
-    var date = Date()
-
-    enum CodingKeys: String, CodingKey { case id, text, date }   // pictures aren't saved to disk
+    /// File name in the clipboard folder (encrypted PNG).
+    var imageFile: String?
+    var pinned = false
+    /// The app it was copied from, e.g. "Microsoft Edge".
+    var source: String?
+    /// Images: size + fingerprint of the pixels, to spot the same picture twice.
+    var hash: String?
+    var isImage: Bool { imageFile != nil }
 }
 
-/// The last 40 things you copied (text and pictures). Click one to copy it again.
-/// Text is kept between runs in the app's own settings; pictures only while it runs.
+/// Files only you can read: AES-GCM with a key kept in your login Keychain (Windows: DPAPI).
+/// Copied text and pictures are kept like this, so someone who copies the folder sees nothing.
+enum SecureStore {
+    private static let service = "com.khaibadao.dynamicisland.store"
+    private static var cachedKey: SymmetricKey?
+
+    static var key: SymmetricKey {
+        if let k = cachedKey { return k }
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                                    kSecAttrAccount as String: "key", kSecReturnData as String: true]
+        var out: AnyObject?
+        if SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess, let d = out as? Data, d.count == 32 {
+            cachedKey = SymmetricKey(data: d); return cachedKey!
+        }
+        let k = SymmetricKey(size: .bits256)
+        let data = k.withUnsafeBytes { Data($0) }
+        let add: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                                  kSecAttrAccount as String: "key", kSecValueData as String: data,
+                                  kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+        SecItemAdd(add as CFDictionary, nil)
+        cachedKey = k
+        return k
+    }
+
+    static func write(_ data: Data, to url: URL) {
+        guard let sealed = try? AES.GCM.seal(data, using: key).combined else { return }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
+                                                 attributes: [.posixPermissions: 0o700])
+        try? sealed.write(to: url, options: [.atomic, .completeFileProtection])
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
+
+    static func read(_ url: URL) -> Data? {
+        guard let d = try? Data(contentsOf: url), let box = try? AES.GCM.SealedBox(combined: d) else { return nil }
+        return try? AES.GCM.open(box, using: key)
+    }
+}
+
+/// Clipboard history: the last 30 texts and images you copied (⌘C), plus pinned ones, kept on this
+/// Mac encrypted. Copies that apps mark as private (password managers) are skipped. Port of the
+/// Windows ClipboardService.
 final class ClipboardService: ObservableObject {
-    @Published private(set) var items: [ClipItem] = []
+    static let max = 30
+    @Published private(set) var all: [ClipItem] = []
     private var lastChange = NSPasteboard.general.changeCount
     private var timer: Timer?
-    private let key = "clipboardItems"
+    private var ignoreNext = false
+    private var thumbs: [UUID: NSImage] = [:]
+
+    static var folder: URL { Store.folder.appendingPathComponent("clipboard", isDirectory: true) }
+    private static var indexFile: URL { folder.appendingPathComponent("index.dat") }
 
     init() {
-        if let data = UserDefaults.standard.data(forKey: key),
-           let saved = try? JSONDecoder().decode([ClipItem].self, from: data) { items = saved }
+        if !Store.inMemory, let d = SecureStore.read(Self.indexFile), let list = try? Store.decoder.decode([ClipItem].self, from: d) {
+            all = list.filter { !$0.isImage || FileManager.default.fileExists(atPath: Self.imageURL($0).path) }
+        } else if !Store.inMemory, let old = UserDefaults.standard.data(forKey: "clipboardItems"),
+                  let saved = try? JSONDecoder().decode([OldItem].self, from: old) {
+            // texts kept by version 0.1 / 0.2
+            all = saved.compactMap { $0.text.map { ClipItem(time: $0.date, text: $0) } }
+            UserDefaults.standard.removeObject(forKey: "clipboardItems")
+            save()
+        }
     }
+    private struct OldItem: Codable { var text: String?; var date: Date }
+
+    /// Pinned first, then newest first.
+    var items: [ClipItem] { all.sorted { $0.pinned != $1.pinned ? $0.pinned : $0.time > $1.time } }
+
+    static func imageURL(_ item: ClipItem) -> URL { folder.appendingPathComponent(item.imageFile ?? "") }
 
     func start() {
-        timer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in self?.check() }
+        timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.check() }
     }
+
+    // ── Capture ──
+    private static let privateTypes = ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType",
+                                       "org.nspasteboard.AutoGeneratedType", "com.agilebits.onepassword"].map { NSPasteboard.PasteboardType($0) }
 
     private func check() {
         let pb = NSPasteboard.general
         guard pb.changeCount != lastChange else { return }
         lastChange = pb.changeCount
-        // Password managers mark what they copy; leave those alone
-        if pb.types?.contains(NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")) == true { return }
-
+        if ignoreNext { ignoreNext = false; return }
+        if let types = pb.types, types.contains(where: { Self.privateTypes.contains($0) }) { return }
+        let source = Self.sourceApp()
+        // Text first: Excel and Word put a picture of the cells next to the text
         if let text = pb.string(forType: .string), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            add(ClipItem(text: text))
-        } else if let image = NSImage(pasteboard: pb), let png = Self.png(image) {
-            add(ClipItem(image: png))
+            addText(text, source: source)
+        } else if let image = NSImage(pasteboard: pb) {
+            addImage(image, source: source)
         }
     }
 
-    private func add(_ item: ClipItem) {
-        items.removeAll { ($0.text != nil && $0.text == item.text) || ($0.image != nil && $0.image == item.image) }
-        items.insert(item, at: 0)
-        if items.count > 40 { items.removeLast(items.count - 40) }
+    /// The app in front when something was copied ("Screenshot" for ⌘⇧⌃4).
+    private static func sourceApp() -> String? {
+        guard let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return nil }
+        if app.bundleIdentifier == "com.apple.screencaptureui" || app.bundleIdentifier == "com.apple.Screenshot" { return "Chụp màn hình" }
+        return app.localizedName
+    }
+
+    private func addText(_ raw: String, source: String?) {
+        let text = raw.count > 20000 ? String(raw.prefix(20000)) : raw
+        if let i = all.firstIndex(where: { $0.text == text }) {
+            all[i].time = Date(); all[i].source = source ?? all[i].source   // copied again: to the top
+        } else {
+            all.append(ClipItem(text: text, source: source))
+        }
+        trim(); save()
+    }
+
+    private func addImage(_ image: NSImage, source: String?) {
+        guard let png = Self.png(image), let rep = NSBitmapImageRep(data: png) else { return }
+        let size = "\(rep.pixelsWide)x\(rep.pixelsHigh)"
+        let hash = size + ":" + Insecure.SHA1.hash(data: png).map { String(format: "%02X", $0) }.joined()
+        let same = all.first { $0.isImage && $0.hash == hash }
+            ?? all.filter { $0.isImage && ($0.hash?.hasPrefix(size + ":") ?? false) && Date().timeIntervalSince($0.time) < 3
+                            && (source == nil || $0.source == nil || $0.source == source) }.max { $0.time < $1.time }
+        if let same, let i = all.firstIndex(where: { $0.id == same.id }) {
+            all[i].time = Date(); save(); return
+        }
+        var item = ClipItem(source: source, hash: hash)
+        item.imageFile = UUID().uuidString.replacingOccurrences(of: "-", with: "") + ".bin"
+        if !Store.inMemory { SecureStore.write(png, to: Self.imageURL(item)) }
+        thumbs[item.id] = image
+        all.append(item)
+        trim(); save()
+    }
+
+    /// Keeps pinned items plus the newest 30 others.
+    private func trim() {
+        let extra = all.filter { !$0.pinned }.sorted { $0.time > $1.time }.dropFirst(Self.max)
+        for e in extra { removeFile(e) }
+        all.removeAll { x in extra.contains { $0.id == x.id } }
+    }
+
+    // ── Actions ──
+    /// Puts the item back on the clipboard, ready to paste.
+    @discardableResult
+    func copyBack(_ item: ClipItem) -> Bool {
+        let pb = NSPasteboard.general
+        ignoreNext = true
+        pb.clearContents()
+        var ok = false
+        if item.isImage { if let img = image(item) { ok = pb.writeObjects([img]) } }
+        else { ok = pb.setString(item.text ?? "", forType: .string) }
+        lastChange = pb.changeCount
+        ignoreNext = false
+        if let i = all.firstIndex(where: { $0.id == item.id }) { all[i].time = Date(); save() }
+        return ok
+    }
+
+    func togglePin(_ item: ClipItem) {
+        guard let i = all.firstIndex(where: { $0.id == item.id }) else { return }
+        all[i].pinned.toggle(); trim(); save()
+    }
+
+    func delete(_ item: ClipItem) { removeFile(item); all.removeAll { $0.id == item.id }; save() }
+
+    /// Clears the texts (or the images), except pinned ones.
+    func clearUnpinned(images: Bool) {
+        for i in all where !i.pinned && i.isImage == images { removeFile(i) }
+        all.removeAll { !$0.pinned && $0.isImage == images }
         save()
     }
 
-    func copy(_ item: ClipItem) {
-        let pb = NSPasteboard.general
-        pb.clearContents()
-        if let t = item.text { pb.setString(t, forType: .string) }
-        else if let d = item.image, let img = NSImage(data: d) { pb.writeObjects([img]) }
-        lastChange = pb.changeCount
-        // Move it to the top
-        items.removeAll { $0.id == item.id }
-        items.insert(ClipItem(text: item.text, image: item.image), at: 0)
-        save()
+    private func removeFile(_ item: ClipItem) {
+        thumbs[item.id] = nil
+        if item.isImage { try? FileManager.default.removeItem(at: Self.imageURL(item)) }
+    }
+
+    /// The picture (kept in memory once read).
+    func image(_ item: ClipItem) -> NSImage? {
+        if let t = thumbs[item.id] { return t }
+        guard item.isImage, let d = SecureStore.read(Self.imageURL(item)), let img = NSImage(data: d) else { return nil }
+        thumbs[item.id] = img
+        return img
+    }
+
+    private func save() {
+        objectWillChange.send()
+        if Store.inMemory { return }
+        if let d = try? Store.encoder.encode(all) { SecureStore.write(d, to: Self.indexFile) }
     }
 
     /// For pictures of the panel.
-    func preview(_ list: [ClipItem]) { items = list }
+    func preview(_ list: [ClipItem], images: [UUID: NSImage] = [:]) { all = list; thumbs.merge(images) { a, _ in a } }
 
-    func remove(_ item: ClipItem) { items.removeAll { $0.id == item.id }; save() }
-
-    func clear() { items.removeAll(); save() }
-
-    private func save() {
-        let texts = items.filter { $0.text != nil }
-        if let data = try? JSONEncoder().encode(texts) { UserDefaults.standard.set(data, forKey: key) }
-    }
-
-    private static func png(_ image: NSImage) -> Data? {
+    static func png(_ image: NSImage) -> Data? {
         guard let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) else { return nil }
         return rep.representation(using: .png, properties: [:])
+    }
+
+    /// A file to drag out (Finder, Messages, Mail…): the text or picture written to a temporary file.
+    func dragFile(_ item: ClipItem) -> URL? {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("DynamicIslandDrag", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        if item.isImage, let img = image(item), let png = Self.png(img) {
+            let url = dir.appendingPathComponent("anh-\(Int(item.time.timeIntervalSince1970)).png")
+            try? png.write(to: url); return url
+        }
+        return nil
     }
 }

@@ -416,17 +416,32 @@ private struct Bars: View {
 /// An isometric patch of grass with one tree per session (withered ones for giving up). Windows: BuildLand.
 private struct Land: View {
     let sessions: [FocusSession]
+    struct Placed { let y: Double; let x: Double; let size: Double; let s: FocusSession }
+
+    /// Trees on spread-out tiles (same order as Windows: by (i × 7919) mod 97).
+    static func spots(n: Int, count: Int) -> [Int] {
+        let keyed: [(Int, Int)] = (0..<(n * n)).map { i in ((i * 7919) % 97, i) }
+        let sorted: [(Int, Int)] = keyed.sorted { a, b in a.0 != b.0 ? a.0 < b.0 : a.1 < b.1 }
+        return Array(sorted.prefix(Swift.min(count, n * n)).map { $0.1 })
+    }
+    /// Newest first if there are too many to show; drawn back to front.
+    static func place(spots: [Int], n: Int, tw: Double, th: Double, ox: Double, oy: Double, sessions: [FocusSession]) -> [Placed] {
+        var out: [Placed] = []
+        for (i, spot) in spots.enumerated() {
+            let r: Int = spot / n, c: Int = spot % n
+            let x: Double = ox + Double(c - r) * tw / 2
+            let y: Double = oy + Double(c + r) * th / 2 + th / 2
+            out.append(Placed(y: y, x: x, size: tw * 0.95, s: sessions[sessions.count - 1 - i]))
+        }
+        return out.sorted { $0.y < $1.y }
+    }
     var body: some View {
         let count = sessions.count
         let n = Swift.min(12, Swift.max(4, Int((Double(Swift.max(1, count)) * 1.6).squareRoot().rounded(.up))))
         let tw = 200.0 / Double(n), th = tw / 2, ox = 100.0, oy = 30.0
         let height = oy + Double(n) * th + 14
-        let spots = Array((0..<(n * n)).sorted { ($0 * 7919) % 97 != ($1 * 7919) % 97 ? ($0 * 7919) % 97 < ($1 * 7919) % 97 : $0 < $1 }.prefix(Swift.min(count, n * n)))
-        let placed: [(y: Double, x: Double, size: Double, s: FocusSession)] = spots.enumerated().map { i, spot in
-            let r = spot / n, c = spot % n
-            let x = ox + Double(c - r) * tw / 2, y = oy + Double(c + r) * th / 2 + th / 2
-            return (y, x, tw * 0.95, sessions[sessions.count - 1 - i])
-        }.sorted { $0.y < $1.y }
+        let spots: [Int] = Land.spots(n: n, count: count)
+        let placed: [Placed] = Land.place(spots: spots, n: n, tw: tw, th: th, ox: ox, oy: oy, sessions: sessions)
         return ZStack(alignment: .topLeading) {
             Drawn { _ in
                 var p = Path()
