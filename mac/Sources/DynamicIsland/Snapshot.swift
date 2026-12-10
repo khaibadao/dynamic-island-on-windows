@@ -1,6 +1,5 @@
 import SwiftUI
 import AppKit
-import Metal
 
 /// Pictures of the island in its states, with sample data, drawn without a screen.
 /// The build machine makes them on every build so the look can be checked before shipping.
@@ -81,11 +80,11 @@ enum Snapshot {
     /// With a graphics chip, SwiftUI draws it itself; on Macs without one (GitHub's Intel
     /// machines) the view is put in an off-screen window and AppKit draws it instead.
     static func draw<V: View>(_ view: V) -> Data? {
-        if MTLCreateSystemDefaultDevice() != nil {
-            let renderer = ImageRenderer(content: view)
-            renderer.scale = 2
-            return renderer.nsImage?.pngData()
-        }
+        #if arch(arm64)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2
+        return renderer.nsImage?.pngData()
+        #else
         let size = NotchController.windowSize
         let host = NSHostingView(rootView: view)
         host.frame = CGRect(origin: .zero, size: size)
@@ -96,6 +95,7 @@ enum Snapshot {
         guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return nil }
         host.cacheDisplay(in: host.bounds, to: rep)
         return rep.representation(using: .png, properties: [:])
+        #endif
     }
 
     /// A stand-in album cover: warm colours with a few shapes, like a real one.
@@ -138,5 +138,6 @@ extension NSImage {
     func pngData() -> Data? {
         guard let tiff = tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) else { return nil }
         return rep.representation(using: .png, properties: [:])
+        #endif
     }
 }
