@@ -1,4 +1,4 @@
-## Dynamic Island cho Mac 0.2.0-beta.5
+## Dynamic Island cho Mac 0.2.0-beta.6
 
 **Viên tai thỏ làm lại cho hợp thanh menu**
 - Cao đúng bằng thanh menu, không viền, chỉ rộng vừa đủ cho nội dung.
@@ -10,7 +10,7 @@
 **Cài / cập nhật**: bấm "Kiểm tra cập nhật" ở menu trên thanh menu, hoặc dán vào Terminal:
 
 ```
-pkill -x DynamicIsland; curl -L -o /tmp/di.zip https://github.com/khaibadao/dynamic-island-on-windows/releases/download/mac-v0.2.0-beta.5/DynamicIsland-mac.zip && rm -rf /Applications/DynamicIsland.app && ditto -x -k /tmp/di.zip /Applications && open /Applications/DynamicIsland.app
+pkill -x DynamicIsland; curl -L -o /tmp/di.zip https://github.com/khaibadao/dynamic-island-on-windows/releases/download/mac-v0.2.0-beta.6/DynamicIsland-mac.zip && rm -rf /Applications/DynamicIsland.app && ditto -x -k /tmp/di.zip /Applications && open /Applications/DynamicIsland.app
 ```
 
 Đọc nhạc nhờ [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) (giấy phép BSD-3).
