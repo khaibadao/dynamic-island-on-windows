@@ -31,9 +31,10 @@ struct NotchBorder: Shape {
         get { radius }
         set { radius = newValue }
     }
-    func path(in r: CGRect) -> Path {
+    func path(in rect: CGRect) -> Path {
         var p = Path()
-        let rad = min(radius, r.height / 2, r.width / 2)
+        let r = CGRect(x: rect.minX + 0.5, y: rect.minY, width: rect.width - 1, height: rect.height - 0.5)   // keep the line inside
+        let rad = min(max(0, radius - 0.5), r.height / 2, r.width / 2)
         p.move(to: CGPoint(x: r.maxX, y: r.minY))
         p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - rad))
         p.addArc(center: CGPoint(x: r.maxX - rad, y: r.maxY - rad), radius: rad, startAngle: .degrees(0), endAngle: .degrees(90), clockwise: false)
@@ -101,7 +102,7 @@ struct IslandView: View {
             }
             .frame(width: size.width, height: size.height, alignment: .top)
             .clipShape(NotchShape(radius: radius))
-            .overlay(NotchBorder(radius: radius).inset(by: 0.5).stroke(Color.white.opacity(borderOpacity), lineWidth: 1))
+            .overlay(NotchBorder(radius: radius).stroke(Color.white.opacity(borderOpacity), lineWidth: 1))
             .softShadow(model.expanded ? 0.5 : 0, radius: 18, y: 8)
             .animation(.spring(response: 0.4, dampingFraction: 0.82), value: model.expanded)
             .animation(.spring(response: 0.4, dampingFraction: 0.82), value: model.alert)
