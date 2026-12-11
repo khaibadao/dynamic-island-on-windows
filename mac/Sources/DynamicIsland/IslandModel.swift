@@ -119,22 +119,21 @@ final class IslandModel: ObservableObject {
 
     /// The pill grows so each side of the notch fits what it shows (nothing slips under the
     /// notch): left the leaf / stopwatch / music note, right the time and the sound bars.
+    /// Just wide enough: each side of the notch fits what it shows (leaf + time, or note + bars).
     private var busyExtra: CGFloat {
-        let counting: Bool = focus.running || focus.onBreak || quickTimer != nil
+        let onTree: Bool = focus.running || focus.onBreak
+        let counting: Bool = onTree || quickTimer != nil
         let bars: Bool = music.track?.playing == true
-        // right: the time (≈ 44, longer with hours) or the sound bars; left: tree ring / stopwatch / note
         var right: CGFloat = 0
         if counting {
-            let onTree: Bool = focus.running || focus.onBreak
             let left: TimeInterval = quickTimer?.end.timeIntervalSince(now) ?? 0
-            let hours: Bool = !onTree && left >= 3600
-            right = hours ? 62 : 44
+            right = !onTree && left >= 3600 ? 58 : 42
         } else if bars {
             right = 24
         }
-        let left: CGFloat = counting || bars ? 24 : 0
-        let side: CGFloat = max(left, right, 34)
-        return side * 2 + 2 * 10 + 8
+        let left: CGFloat = counting || bars ? 18 : 0
+        let side: CGFloat = max(left, right, 26)
+        return side * 2 + 2 * 10
     }
 
     private var popExtra: CGFloat {
@@ -152,12 +151,8 @@ final class IslandModel: ObservableObject {
     /// The status row shares the notch's band at the top of the screen.
     var headerHeight: CGFloat { max(30, notchSize.height) }
 
-    /// The closed pill reaches 4 pt below the notch when it shows something, so its white edge
-    /// runs round the whole notch (the notch itself is no screen: a line level with its bottom
-    /// was hidden under it). The bare notch stays exactly its own size.
-    var pillHeight: CGFloat {
-        collapsedWidth > notchSize.width + 1 || pop != nil ? notchSize.height + 4 : notchSize.height
-    }
+    /// The closed pill is exactly the notch's (= the menu bar's) height: it sits in the menu bar.
+    var pillHeight: CGFloat { notchSize.height }
     /// The Windows panel's content MinHeight (128) plus the music row's margins.
     static let minContentHeight: CGFloat = 132
     static let maxContentHeight: CGFloat = 330

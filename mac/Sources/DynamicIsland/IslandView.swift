@@ -65,11 +65,10 @@ struct IslandView: View {
     }
     private var radius: CGFloat { model.expanded ? 23 : model.alert != nil ? 20 : 9 }
 
-    /// A thin white line round the pill when it shows something (like the Windows pill's LED
-    /// edge); none round the bare notch; faint on the open panel.
+    /// A faint edge on the open panel only.
     private var borderOpacity: Double {
         if model.expanded { return 0.10 }
-        return model.collapsedWidth > model.notchSize.width + 1 || model.alert != nil ? 0.55 : 0
+        return 0   // no edge round the closed pill: it sits in the menu bar like the notch
     }
 
 
@@ -135,15 +134,20 @@ struct IslandView: View {
 struct CollapsedView: View {
     @EnvironmentObject var model: IslandModel
 
-    /// iPhone-style: left the tree being grown in a ring that fills as you study (or the
-    /// stopwatch, or a music note in the song's colour); right the time left in round digits
-    /// (tree green / break and timer orange), or the sound bars when nothing is counting.
+    /// Fits the menu bar: exactly the notch's height, no edge. Left the leaf (tree; a cup on a
+    /// break), stopwatch or a music note; right the time left in round digits, or the sound
+    /// bars; along the bottom a thin line filling as the time (or the song) goes.
     var body: some View {
         Group {
             if let pop = model.pop { PopView(pop: pop) } else { rest }
         }
         .padding(.horizontal, 10)
         .frame(height: model.pillHeight)
+        .overlay(alignment: .bottom) {
+            if model.pop == nil, let pr = progress {
+                ProgressLine(progress: pr.0, colour: pr.1, notch: model.hasNotch ? model.notchSize.width : 0)
+            }
+        }
     }
 
     @ViewBuilder private var rest: some View {
@@ -153,11 +157,11 @@ struct CollapsedView: View {
         let playing = model.music.track?.playing == true
         HStack(spacing: 0) {
             if focus {
-                TreeRing(kind: f.currentKind, progress: f.onBreak ? 1 : f.progress, onBreak: f.onBreak)
+                SwayingLeaf(onBreak: f.onBreak)
             } else if timer != nil {
-                Image(systemName: "stopwatch.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.timer).frame(width: 24)
+                Image(systemName: "stopwatch.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.timer).frame(width: 18)
             } else if playing {
-                Image(systemName: "music.note").font(.system(size: 12, weight: .semibold)).foregroundStyle(barTint).frame(width: 24)
+                Image(systemName: "music.note").font(.system(size: 12, weight: .semibold)).foregroundStyle(barTint).frame(width: 18)
             }
             Spacer(minLength: 0)
             if focus {
@@ -165,10 +169,22 @@ struct CollapsedView: View {
             } else if let t = timer {
                 PillTime(text: QuickTimer.format(t.end.timeIntervalSince(model.now)), colour: Theme.timer)
             } else if playing {
-                // while a tree grows the sound bars stay hidden: studying comes first
                 Bars(playing: true, tint: barTint).frame(width: 24, height: 14)
             }
         }
+    }
+
+    /// How far along: the tree (green; a Pomodoro break orange), the quick timer (orange) or the song.
+    private var progress: (Double, Color)? {
+        let f = model.focus
+        if f.running { return (f.progress, Theme.focus) }
+        if f.onBreak { return (1, Theme.timer) }
+        if let t = model.quickTimer {
+            let total: Double = Double(max(1, t.minutes * 60))
+            return (1 - t.end.timeIntervalSince(model.now) / total, Theme.timer)
+        }
+        if let tr = model.music.track, tr.playing, tr.duration > 0 { return (tr.position / tr.duration, barTint) }
+        return nil
     }
 
     /// The sound bars take the song's colour (a little lighter), white without one.
@@ -183,29 +199,31 @@ struct CollapsedView: View {
     }
 }
 
-/// The tree you're growing, small, inside a thin ring that fills as the session goes (a cup
-/// in an orange ring during a Pomodoro break) — like the iPhone's timer on its island.
-struct TreeRing: View {
-    let kind: TreeKind
+/// A thin line along the pill's bottom edge that fills as time goes. Its middle would be under
+/// the notch (no screen there), so the left wing shows the first half, filling towards the
+/// notch, and the right wing the second half, filling outwards.
+struct ProgressLine: View {
     let progress: Double
-    let onBreak: Bool
+    let colour: Color
+    let notch: CGFloat
 
     var body: some View {
-        let colour: Color = onBreak ? Theme.timer : Theme.focus
-        ZStack {
-            Circle().stroke(colour.opacity(0.22), lineWidth: 2)
-            Circle().trim(from: 0, to: max(0.02, min(1, progress)))
-                .stroke(colour, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-            if onBreak {
-                Image(systemName: "cup.and.saucer.fill").font(.system(size: 9, weight: .semibold)).foregroundStyle(colour)
-            } else {
-                TreeView(kind: kind, growth: max(0.35, progress), animated: false, size: 14)
-                    .frame(width: 14, height: 15)
-                    .offset(y: -0.5)
+        GeometryReader { g in
+            let p: CGFloat = CGFloat(min(1, max(0, progress)))
+            let wing: CGFloat = max(0, (g.size.width - notch) / 2)
+            let leftFill: CGFloat = wing * min(1, p * 2)
+            let rightFill: CGFloat = wing * max(0, p * 2 - 1)
+            ZStack(alignment: .topLeading) {
+                Rectangle().fill(colour.opacity(0.18)).frame(width: wing, height: 2)
+                Rectangle().fill(colour.opacity(0.18)).frame(width: wing, height: 2).offset(x: g.size.width - wing)
+                Rectangle().fill(colour).frame(width: leftFill, height: 2)
+                Rectangle().fill(colour).frame(width: rightFill, height: 2).offset(x: g.size.width - wing)
             }
+            .frame(width: g.size.width, height: 2, alignment: .topLeading)
+            .animation(.linear(duration: 0.5), value: p)
         }
-        .frame(width: 22, height: 22)
+        .frame(height: 2)
+        .allowsHitTesting(false)
     }
 }
 
@@ -231,7 +249,7 @@ struct SwayingLeaf: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(onBreak ? Theme.timer : Theme.focus)
                 .rotationEffect(.degrees(onBreak ? 0 : Self.angle(t)), anchor: .bottom)
-                .frame(width: 24)
+                .frame(width: 18)
         }
     }
     /// Keyframes −7° at 0.9 s, 5° at 2.0 s, −2° at 2.7 s, 0 at 3.2 s (sine eased).
