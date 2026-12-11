@@ -112,14 +112,13 @@ final class IslandModel: ObservableObject {
     /// Closed: the notch, a little wider when there's something to show beside it.
     var collapsedWidth: CGFloat {
         if pop != nil { return notchSize.width + popExtra }
-        // a paused song alone leaves the notch bare (its record still sits beside it)
+        // a paused song alone leaves the notch bare
         let busy: Bool = music.track?.playing == true || focus.running || focus.onBreak || quickTimer != nil
         return notchSize.width + (alert != nil ? max(280, busyExtra) : busy ? busyExtra : 0)
     }
 
     /// The pill grows so each side of the notch fits what it shows (nothing slips under the
-    /// notch): left the leaf / stopwatch, right the time and the sound bars. The cover is not
-    /// in the pill: it spins as a record of its own beside it.
+    /// notch): left the leaf / stopwatch / music note, right the time and the sound bars.
     private var busyExtra: CGFloat {
         let focusOn: Bool = focus.running || focus.onBreak
         let led: Bool = focusOn || quickTimer != nil
@@ -127,7 +126,7 @@ final class IslandModel: ObservableObject {
         var right: CGFloat = 0
         if led { right += 42 }
         if bars { right += 24 + (led ? 7 : 0) }
-        let left: CGFloat = led ? 24 : 0
+        let left: CGFloat = led || bars ? 24 : 0   // leaf / stopwatch / music note
         let side: CGFloat = max(left, right, 34)
         return side * 2 + 2 * 10 + 8
     }
@@ -146,6 +145,13 @@ final class IslandModel: ObservableObject {
 
     /// The status row shares the notch's band at the top of the screen.
     var headerHeight: CGFloat { max(30, notchSize.height) }
+
+    /// The closed pill reaches 4 pt below the notch when it shows something, so its white edge
+    /// runs round the whole notch (the notch itself is no screen: a line level with its bottom
+    /// was hidden under it). The bare notch stays exactly its own size.
+    var pillHeight: CGFloat {
+        collapsedWidth > notchSize.width + 1 || pop != nil ? notchSize.height + 4 : notchSize.height
+    }
     /// The Windows panel's content MinHeight (128) plus the music row's margins.
     static let minContentHeight: CGFloat = 132
     static let maxContentHeight: CGFloat = 330
@@ -154,7 +160,8 @@ final class IslandModel: ObservableObject {
     var expandedSize: CGSize {
         let content: CGFloat = min(Self.maxContentHeight, max(Self.minContentHeight, contentHeight))
         let h: CGFloat = headerHeight + 6 + content + 12
-        return CGSize(width: lyricsShown ? 920 : 620, height: h)
+        // 660: room for the clock, battery % and headset % left of the notch on one line each
+        return CGSize(width: lyricsShown ? 920 : 660, height: h)
     }
 
     /// What Mây is doing, picked like on Windows: worried about a deadline within the hour,

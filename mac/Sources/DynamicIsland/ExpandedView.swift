@@ -58,21 +58,26 @@ struct ExpandedView: View {
                 .help(model.catTooltip)
             Text(VN.time.string(from: model.now))
                 .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).monospacedDigit()
+                .lineLimit(1).fixedSize()
             if let b = model.battery {
-                HStack(spacing: 5) {
+                HStack(spacing: 4) {
                     Image(systemName: b.charging ? "battery.100percent.bolt" : b.percent <= 20 ? "battery.25percent" : b.percent <= 60 ? "battery.50percent" : "battery.75percent")
                         .font(.system(size: 13)).foregroundStyle(b.percent <= 20 && !b.charging ? Theme.danger : Color.white.opacity(0.8))
                     Text("\(b.percent)%").font(.system(size: 12)).foregroundStyle(Color.white.opacity(0.8)).monospacedDigit()
+                        .lineLimit(1).fixedSize()   // never broken into "1 / 0…"
                 }
-                .padding(.leading, 12)
+                .fixedSize()
+                .padding(.leading, 10)
             }
             if let h = model.headsets.first {
-                HStack(spacing: 5) {
+                HStack(spacing: 4) {
                     Image(systemName: h.name.lowercased().contains("airpods") ? "airpodspro" : "headphones").font(.system(size: 12))
                     Text(model.headsets.count == 1 ? "\(h.percent)%" : "\(h.percent)% +\(model.headsets.count - 1)").font(.system(size: 12)).monospacedDigit()
+                        .lineLimit(1).fixedSize()
                 }
+                .fixedSize()
                 .foregroundStyle(Color.white.opacity(0.8))
-                .padding(.leading, 12)
+                .padding(.leading, 10)
                 .help(model.headsets.map { "\($0.name): \($0.percent)%" }.joined(separator: "\n"))
             }
             Spacer(minLength: model.hasNotch ? model.notchSize.width + 16 : 12)

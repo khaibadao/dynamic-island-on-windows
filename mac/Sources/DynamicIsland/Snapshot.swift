@@ -16,7 +16,8 @@ enum Snapshot {
             m.notchSize = CGSize(width: 190, height: 32)   // a 14" MacBook Pro's notch
             m.hasNotch = true
             m.now = Calendar.current.date(bySettingHour: 15, minute: 43, second: 0, of: Date()) ?? Date()
-            m.battery = (73, false)
+            m.battery = (100, true)   // the widest case: 100% charging and a headset at 100%
+            m.headsets = [DeviceWatcher.Headset(name: "AirPods Pro", percent: 100, parts: 2)]
             m.volume = 51
             return m
         }
@@ -76,11 +77,11 @@ enum Snapshot {
         add(("1c-tai-nghe", hs))
         let tm = model(); tm.quickTimer = QuickTimerState(minutes: 15, label: "Nấu mì", end: tm.now.addingTimeInterval(14 * 60 + 40))
         add(("1d-hen-gio", tm))
-        // The record beside the pill: playing (turning, bars), paused (notch bare), with a tree growing
+        // music playing / paused (notch bare) / with a tree growing
         let paused = model(); playing(paused); paused.music.track?.playing = false
-        add(("1e-dia-than-dung", paused))
+        add(("1e-nhac-dung", paused))
         let both = model(); playing(both); both.focus.preview(sessions: sampleForest(), running: (50, 0.6, .Cherry))
-        add(("1f-dia-than-trong-cay", both))
+        add(("1f-nhac-trong-cay", both))
         // A grey, pale cover (like the one that made Trồng cây look washed out)
         let greyArt = greyArtwork()
         let grey = model(); playing(grey); grey.music.artwork = greyArt; grey.music.palette = Palette.from(greyArt)
@@ -158,12 +159,6 @@ enum Snapshot {
             ("p-led", AnyView(VStack(alignment: .trailing, spacing: 8) {
                 LedText(text: "14:40", colour: Theme.timer); LedText(text: "20:00", colour: Theme.focus); LedText(text: "1:05:09", colour: Theme.timer)
             })),
-            ("p-dia-than", AnyView(HStack(spacing: 14) {
-                VinylRecord(artwork: sampleArtwork(), spinning: false, size: 28)
-                VinylRecord(artwork: sampleArtwork(), spinning: false, size: 96)
-                VinylRecord(artwork: greyArtwork(), spinning: false, size: 96)
-                VinylRecord(artwork: nil, spinning: false, size: 96)
-            }.padding(12).background(Color.black))),
             ("p-cai-dat", AnyView(SettingsView(store: Store.shared).frame(height: 440))),
             ("p-ban-moi", AnyView(UpdateView(updater: sampleUpdate()))),
         ]

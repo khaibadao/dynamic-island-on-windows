@@ -51,7 +51,7 @@ struct IslandView: View {
     private var size: CGSize {
         if model.expanded { return model.expandedSize }
         if model.alert != nil { return CGSize(width: model.collapsedWidth, height: model.notchSize.height + 50) }
-        return CGSize(width: model.collapsedWidth, height: model.notchSize.height)
+        return CGSize(width: model.collapsedWidth, height: model.pillHeight)
     }
     /// Loang màu: Đầy đủ (notes drift), Nhẹ (still), Tắt (plain black).
     private var ambientPalette: Palette {
@@ -72,22 +72,6 @@ struct IslandView: View {
         return model.collapsedWidth > model.notchSize.width + 1 || model.alert != nil ? 0.55 : 0
     }
 
-    /// The song's cover as a record spinning on its own beside the pill (only while closed).
-    @ViewBuilder private var record: some View {
-        let show: Bool = !model.expanded && model.alert == nil && model.pop == nil && model.music.track != nil
-        let d: CGFloat = max(22, model.notchSize.height - 4)
-        ZStack {
-            if show {
-                VinylRecord(artwork: model.music.artwork, spinning: model.music.track?.playing == true, size: d)
-                    .transition(.scale(scale: 0.4).combined(with: .opacity))
-            }
-        }
-        .frame(width: d, height: d)
-        .offset(x: -(model.collapsedWidth / 2 + 8 + d / 2), y: (model.notchSize.height - d) / 2)
-        .animation(.spring(response: 0.4, dampingFraction: 0.8), value: show)
-        .animation(.spring(response: 0.4, dampingFraction: 0.82), value: model.collapsedWidth)
-        .allowsHitTesting(false)
-    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -109,7 +93,6 @@ struct IslandView: View {
             .animation(.spring(response: 0.4, dampingFraction: 0.82), value: model.collapsedWidth)
             Spacer(minLength: 0)
         }
-        .overlay(alignment: .top) { record }
         .frame(width: NotchController.windowSize.width, height: NotchController.windowSize.height, alignment: .top)
     }
 
@@ -119,7 +102,7 @@ struct IslandView: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
         } else if let a = model.alert {
             VStack(spacing: 0) {
-                CollapsedView().frame(height: model.notchSize.height)
+                CollapsedView().frame(height: model.pillHeight)
                 HStack(spacing: 10) {
                     Group {
                         if let k = a.tree {
@@ -152,14 +135,14 @@ struct IslandView: View {
 struct CollapsedView: View {
     @EnvironmentObject var model: IslandModel
 
-    /// iPhone-style: left the leaf (tree) or stopwatch (timer); right the time left (tree green /
-    /// timer orange) and the sound bars. The cover spins as a record beside the pill.
+    /// iPhone-style: left the leaf (tree), stopwatch (timer) or a music note in the song's colour;
+    /// right the time left (tree green / timer orange) and the sound bars.
     var body: some View {
         Group {
             if let pop = model.pop { PopView(pop: pop) } else { rest }
         }
         .padding(.horizontal, 10)
-        .frame(height: model.notchSize.height)
+        .frame(height: model.pillHeight)
     }
 
     @ViewBuilder private var rest: some View {
@@ -172,6 +155,8 @@ struct CollapsedView: View {
                 SwayingLeaf(onBreak: f.onBreak)
             } else if timer != nil {
                 Image(systemName: "stopwatch.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.timer).frame(width: 24)
+            } else if playing {
+                Image(systemName: "music.note").font(.system(size: 12, weight: .semibold)).foregroundStyle(barTint).frame(width: 24)
             }
             Spacer(minLength: 0)
             if focus {
@@ -398,63 +383,6 @@ struct Bars: View {
                         .scaleEffect(x: 1, y: CGFloat(playing ? AnimClock.swing(t, 0.2, 1.0, Self.speeds[i]) : Self.rest[i]), anchor: .center)
                 }
             }
-        }
-    }
-}
-
-/// A record: black vinyl with fine grooves, the cover as its label, a small hole in the middle.
-/// Turns while the song plays (one turn every 4 s), stops where it is when paused; the light
-/// on the grooves stays put, like on a real turntable.
-struct VinylRecord: View {
-    let artwork: NSImage?
-    let spinning: Bool
-    let size: CGFloat
-    @StateObject private var spin = Spin()
-
-    final class Spin: ObservableObject {
-        var angle: Double = 0
-        var last: TimeInterval?
-        func advance(_ t: TimeInterval, _ on: Bool) -> Double {
-            if let l = last, on { angle = (angle + (t - l) * 90).truncatingRemainder(dividingBy: 360) }
-            last = t
-            return angle
-        }
-    }
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: !spinning)) { ctx in
-            let a = spin.advance(AnimClock.t(ctx.date), spinning)
-            ZStack {
-                Circle().fill(Color(red: 0.05, green: 0.05, blue: 0.06))
-                Group {
-                    ForEach(0..<4, id: \.self) { i in
-                        Circle().stroke(Color.white.opacity(0.07), lineWidth: 0.5)
-                            .frame(width: size * (0.62 + CGFloat(i) * 0.1), height: size * (0.62 + CGFloat(i) * 0.1))
-                    }
-                    Group {
-                        if let artwork {
-                            Image(nsImage: artwork).resizable().scaledToFill()
-                        } else {
-                            LinearGradient(colors: [Theme.music, Theme.rgb(0x8E, 0x5C, 0xFF)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                        }
-                    }
-                    .frame(width: size * 0.5, height: size * 0.5)
-                    .clipShape(Circle())
-                }
-                .rotationEffect(.degrees(a))
-                // light caught by the grooves (does not turn)
-                Circle().fill(AngularGradient(stops: [.init(color: .white.opacity(0), location: 0),
-                                                      .init(color: .white.opacity(0.16), location: 0.12),
-                                                      .init(color: .white.opacity(0), location: 0.25),
-                                                      .init(color: .white.opacity(0), location: 0.5),
-                                                      .init(color: .white.opacity(0.12), location: 0.62),
-                                                      .init(color: .white.opacity(0), location: 0.75),
-                                                      .init(color: .white.opacity(0), location: 1)], center: .center))
-                    .mask(Circle().strokeBorder(Color.white, lineWidth: size * 0.25))
-                Circle().fill(Color.black).frame(width: size * 0.09, height: size * 0.09)
-                Circle().strokeBorder(Color.white.opacity(0.55), lineWidth: 1)
-            }
-            .frame(width: size, height: size)
         }
     }
 }
