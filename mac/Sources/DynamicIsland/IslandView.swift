@@ -4,21 +4,30 @@ import IslandCore
 
 /// The black shape hanging from the top: square top corners (they sit under the menu bar,
 /// against the real notch), round bottom ones.
+/// The island's outline: round bottom corners and, at the top, two shoulders that curve out
+/// into the screen's top edge, so it reads as the notch growing rather than a box stuck on.
 struct NotchShape: Shape {
     var radius: CGFloat
-    var animatableData: CGFloat {
-        get { radius }
-        set { radius = newValue }
+    var shoulder: CGFloat = 0
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(radius, shoulder) }
+        set { radius = newValue.first; shoulder = newValue.second }
     }
     func path(in r: CGRect) -> Path {
         var p = Path()
-        let rad = min(radius, r.height / 2, r.width / 2)
+        let sh: CGFloat = min(shoulder, r.width / 4)
+        let body = CGRect(x: r.minX + sh, y: r.minY, width: r.width - 2 * sh, height: r.height)
+        let rad: CGFloat = min(radius, body.height / 2, body.width / 2)
         p.move(to: CGPoint(x: r.minX, y: r.minY))
         p.addLine(to: CGPoint(x: r.maxX, y: r.minY))
-        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - rad))
-        p.addArc(center: CGPoint(x: r.maxX - rad, y: r.maxY - rad), radius: rad, startAngle: .degrees(0), endAngle: .degrees(90), clockwise: false)
-        p.addLine(to: CGPoint(x: r.minX + rad, y: r.maxY))
-        p.addArc(center: CGPoint(x: r.minX + rad, y: r.maxY - rad), radius: rad, startAngle: .degrees(90), endAngle: .degrees(180), clockwise: false)
+        // right shoulder: from the screen edge, curving down into the side
+        p.addQuadCurve(to: CGPoint(x: body.maxX, y: body.minY + sh), control: CGPoint(x: body.maxX, y: body.minY))
+        p.addLine(to: CGPoint(x: body.maxX, y: body.maxY - rad))
+        p.addArc(center: CGPoint(x: body.maxX - rad, y: body.maxY - rad), radius: rad, startAngle: .degrees(0), endAngle: .degrees(90), clockwise: false)
+        p.addLine(to: CGPoint(x: body.minX + rad, y: body.maxY))
+        p.addArc(center: CGPoint(x: body.minX + rad, y: body.maxY - rad), radius: rad, startAngle: .degrees(90), endAngle: .degrees(180), clockwise: false)
+        p.addLine(to: CGPoint(x: body.minX, y: body.minY + sh))
+        p.addQuadCurve(to: CGPoint(x: r.minX, y: r.minY), control: CGPoint(x: body.minX, y: body.minY))
         p.closeSubpath()
         return p
     }
@@ -63,7 +72,15 @@ struct IslandView: View {
         if s.respectReduceMotion && NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { return false }
         return true
     }
-    private var radius: CGFloat { model.expanded ? 23 : model.alert != nil ? 20 : 9 }
+    /// Round like the real notch: about 0.4 of the closed pill's height.
+    private var radius: CGFloat { model.expanded ? 23 : model.alert != nil ? 20 : 13 }
+    /// The curved shoulders where it meets the screen's top edge (none round the bare notch,
+    /// which keeps exactly the notch's own shape).
+    private var shoulder: CGFloat {
+        if model.expanded { return 10 }
+        let grown: Bool = model.collapsedWidth > model.notchSize.width + 1 || model.alert != nil
+        return grown ? 7 : 0
+    }
 
     /// A faint edge on the open panel only.
     private var borderOpacity: Double {
@@ -81,11 +98,11 @@ struct IslandView: View {
                 } else {
                     Color.black
                 }
-                content
+                content.padding(.horizontal, shoulder)
             }
-            .frame(width: size.width, height: size.height, alignment: .top)
-            .clipShape(NotchShape(radius: radius))
-            .overlay(NotchBorder(radius: radius).stroke(Color.white.opacity(borderOpacity), lineWidth: 1))
+            .frame(width: size.width + 2 * shoulder, height: size.height, alignment: .top)
+            .clipShape(NotchShape(radius: radius, shoulder: shoulder))
+            .overlay(NotchShape(radius: radius, shoulder: shoulder).stroke(Color.white.opacity(borderOpacity), lineWidth: 1))
             .softShadow(model.expanded ? 0.5 : 0, radius: 18, y: 8)
             .animation(.spring(response: 0.4, dampingFraction: 0.82), value: model.expanded)
             .animation(.spring(response: 0.4, dampingFraction: 0.82), value: model.alert)
@@ -135,19 +152,14 @@ struct CollapsedView: View {
     @EnvironmentObject var model: IslandModel
 
     /// Fits the menu bar: exactly the notch's height, no edge. Left the leaf (tree; a cup on a
-    /// break), stopwatch or a music note; right the time left in round digits, or the sound
-    /// bars; along the bottom a thin line filling as the time (or the song) goes.
+    /// break), stopwatch or a music note; right the time left in round digits (or the sound
+    /// bars) with a thin progress line right under it.
     var body: some View {
         Group {
             if let pop = model.pop { PopView(pop: pop) } else { rest }
         }
         .padding(.horizontal, 10)
         .frame(height: model.pillHeight)
-        .overlay(alignment: .bottom) {
-            if model.pop == nil, let pr = progress {
-                ProgressLine(progress: pr.0, colour: pr.1, notch: model.hasNotch ? model.notchSize.width : 0)
-            }
-        }
     }
 
     @ViewBuilder private var rest: some View {
@@ -164,13 +176,21 @@ struct CollapsedView: View {
                 Image(systemName: "music.note").font(.system(size: 12, weight: .semibold)).foregroundStyle(barTint).frame(width: 18)
             }
             Spacer(minLength: 0)
-            if focus {
-                PillTime(text: Self.mmss(f.onBreak ? f.breakRemaining : f.remaining), colour: f.onBreak ? Theme.timer : Theme.focus)
-            } else if let t = timer {
-                PillTime(text: QuickTimer.format(t.end.timeIntervalSince(model.now)), colour: Theme.timer)
-            } else if playing {
-                Bars(playing: true, tint: barTint).frame(width: 24, height: 14)
+            Group {
+                if focus {
+                    PillTime(text: Self.mmss(f.onBreak ? f.breakRemaining : f.remaining), colour: f.onBreak ? Theme.timer : Theme.focus)
+                } else if let t = timer {
+                    PillTime(text: QuickTimer.format(t.end.timeIntervalSince(model.now)), colour: Theme.timer)
+                } else if playing {
+                    Bars(playing: true, tint: barTint).frame(width: 24, height: 14)
+                }
             }
+            // the progress sits right under the time (or the bars), well clear of the notch
+            // and the pill's edges, which used to hide it
+            .overlay(alignment: .bottom) {
+                if let pr = progress { ProgressUnderline(progress: pr.0, colour: pr.1).offset(y: 5) }
+            }
+            .offset(y: progress == nil ? 0 : -2)
         }
     }
 
@@ -199,27 +219,17 @@ struct CollapsedView: View {
     }
 }
 
-/// A thin line along the pill's bottom edge that fills as time goes. Its middle would be under
-/// the notch (no screen there), so the left wing shows the first half, filling towards the
-/// notch, and the right wing the second half, filling outwards.
-struct ProgressLine: View {
+/// A short thin line under the time that fills left to right as the session (or song) goes.
+struct ProgressUnderline: View {
     let progress: Double
     let colour: Color
-    let notch: CGFloat
-
     var body: some View {
         GeometryReader { g in
             let p: CGFloat = CGFloat(min(1, max(0, progress)))
-            let wing: CGFloat = max(0, (g.size.width - notch) / 2)
-            let leftFill: CGFloat = wing * min(1, p * 2)
-            let rightFill: CGFloat = wing * max(0, p * 2 - 1)
-            ZStack(alignment: .topLeading) {
-                Rectangle().fill(colour.opacity(0.18)).frame(width: wing, height: 2)
-                Rectangle().fill(colour.opacity(0.18)).frame(width: wing, height: 2).offset(x: g.size.width - wing)
-                Rectangle().fill(colour).frame(width: leftFill, height: 2)
-                Rectangle().fill(colour).frame(width: rightFill, height: 2).offset(x: g.size.width - wing)
+            ZStack(alignment: .leading) {
+                Capsule().fill(colour.opacity(0.22))
+                Capsule().fill(colour).frame(width: max(2, g.size.width * p))
             }
-            .frame(width: g.size.width, height: 2, alignment: .topLeading)
             .animation(.linear(duration: 0.5), value: p)
         }
         .frame(height: 2)
