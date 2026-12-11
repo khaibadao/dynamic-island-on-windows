@@ -135,8 +135,9 @@ struct IslandView: View {
 struct CollapsedView: View {
     @EnvironmentObject var model: IslandModel
 
-    /// iPhone-style: left the leaf (tree), stopwatch (timer) or a music note in the song's colour;
-    /// right the time left (tree green / timer orange) and the sound bars.
+    /// iPhone-style: left the tree being grown in a ring that fills as you study (or the
+    /// stopwatch, or a music note in the song's colour); right the time left in round digits
+    /// (tree green / break and timer orange), or the sound bars when nothing is counting.
     var body: some View {
         Group {
             if let pop = model.pop { PopView(pop: pop) } else { rest }
@@ -152,7 +153,7 @@ struct CollapsedView: View {
         let playing = model.music.track?.playing == true
         HStack(spacing: 0) {
             if focus {
-                SwayingLeaf(onBreak: f.onBreak)
+                TreeRing(kind: f.currentKind, progress: f.onBreak ? 1 : f.progress, onBreak: f.onBreak)
             } else if timer != nil {
                 Image(systemName: "stopwatch.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.timer).frame(width: 24)
             } else if playing {
@@ -160,12 +161,12 @@ struct CollapsedView: View {
             }
             Spacer(minLength: 0)
             if focus {
-                LedText(text: Self.mmss(f.onBreak ? f.breakRemaining : f.remaining), colour: f.onBreak ? Theme.timer : Theme.focus)
+                PillTime(text: Self.mmss(f.onBreak ? f.breakRemaining : f.remaining), colour: f.onBreak ? Theme.timer : Theme.focus)
             } else if let t = timer {
-                LedText(text: QuickTimer.format(t.end.timeIntervalSince(model.now)), colour: Theme.timer)
-            }
-            if playing {
-                Bars(playing: true, tint: barTint).frame(width: 24, height: 14).padding(.leading, focus || timer != nil ? 7 : 0)
+                PillTime(text: QuickTimer.format(t.end.timeIntervalSince(model.now)), colour: Theme.timer)
+            } else if playing {
+                // while a tree grows the sound bars stay hidden: studying comes first
+                Bars(playing: true, tint: barTint).frame(width: 24, height: 14)
             }
         }
     }
@@ -179,6 +180,44 @@ struct CollapsedView: View {
     static func mmss(_ t: TimeInterval) -> String {
         let s = max(0, Int(t.rounded(.up)))
         return String(format: "%02d:%02d", s / 60, s % 60)
+    }
+}
+
+/// The tree you're growing, small, inside a thin ring that fills as the session goes (a cup
+/// in an orange ring during a Pomodoro break) — like the iPhone's timer on its island.
+struct TreeRing: View {
+    let kind: TreeKind
+    let progress: Double
+    let onBreak: Bool
+
+    var body: some View {
+        let colour: Color = onBreak ? Theme.timer : Theme.focus
+        ZStack {
+            Circle().stroke(colour.opacity(0.22), lineWidth: 2)
+            Circle().trim(from: 0, to: max(0.02, min(1, progress)))
+                .stroke(colour, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            if onBreak {
+                Image(systemName: "cup.and.saucer.fill").font(.system(size: 9, weight: .semibold)).foregroundStyle(colour)
+            } else {
+                TreeView(kind: kind, growth: max(0.35, progress), animated: false, size: 14)
+                    .frame(width: 14, height: 15)
+                    .offset(y: -0.5)
+            }
+        }
+        .frame(width: 22, height: 22)
+    }
+}
+
+/// The time left in the pill: round, bold, steady digits (the same face as the panel's clock).
+struct PillTime: View {
+    let text: String
+    let colour: Color
+    var body: some View {
+        Text(text)
+            .font(.system(size: 14, weight: .semibold, design: .rounded)).monospacedDigit()
+            .foregroundStyle(colour)
+            .lineLimit(1).fixedSize()
     }
 }
 

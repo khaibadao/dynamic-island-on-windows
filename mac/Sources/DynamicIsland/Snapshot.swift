@@ -156,8 +156,12 @@ enum Snapshot {
                 TreeView(kind: .Cherry, dead: true, at: 1.0); TreeView(kind: .Maple, animated: false)
             })),
             ("p-slider", AnyView(ThinSlider(value: .constant(0.5)).frame(width: 120))),
-            ("p-led", AnyView(VStack(alignment: .trailing, spacing: 8) {
-                LedText(text: "14:40", colour: Theme.timer); LedText(text: "20:00", colour: Theme.focus); LedText(text: "1:05:09", colour: Theme.timer)
+            ("p-vong-cay", AnyView(VStack(alignment: .trailing, spacing: 8) {
+                HStack(spacing: 10) {
+                    TreeRing(kind: .Oak, progress: 0.15, onBreak: false); TreeRing(kind: .Cherry, progress: 0.6, onBreak: false)
+                    TreeRing(kind: .Pine, progress: 0.95, onBreak: false); TreeRing(kind: .Oak, progress: 1, onBreak: true)
+                    PillTime(text: "19:59", colour: Theme.focus); PillTime(text: "1:05:09", colour: Theme.timer)
+                }.scaleEffect(3).frame(width: 600, height: 90)
             })),
             ("p-cai-dat", AnyView(SettingsView(store: Store.shared).frame(height: 440))),
             ("p-ban-moi", AnyView(UpdateView(updater: sampleUpdate()))),

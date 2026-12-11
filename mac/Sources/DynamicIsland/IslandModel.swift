@@ -120,13 +120,19 @@ final class IslandModel: ObservableObject {
     /// The pill grows so each side of the notch fits what it shows (nothing slips under the
     /// notch): left the leaf / stopwatch / music note, right the time and the sound bars.
     private var busyExtra: CGFloat {
-        let focusOn: Bool = focus.running || focus.onBreak
-        let led: Bool = focusOn || quickTimer != nil
+        let counting: Bool = focus.running || focus.onBreak || quickTimer != nil
         let bars: Bool = music.track?.playing == true
+        // right: the time (≈ 44, longer with hours) or the sound bars; left: tree ring / stopwatch / note
         var right: CGFloat = 0
-        if led { right += 42 }
-        if bars { right += 24 + (led ? 7 : 0) }
-        let left: CGFloat = led || bars ? 24 : 0   // leaf / stopwatch / music note
+        if counting {
+            let onTree: Bool = focus.running || focus.onBreak
+            let left: TimeInterval = quickTimer?.end.timeIntervalSince(now) ?? 0
+            let hours: Bool = !onTree && left >= 3600
+            right = hours ? 62 : 44
+        } else if bars {
+            right = 24
+        }
+        let left: CGFloat = counting || bars ? 24 : 0
         let side: CGFloat = max(left, right, 34)
         return side * 2 + 2 * 10 + 8
     }
