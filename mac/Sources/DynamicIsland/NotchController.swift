@@ -71,7 +71,6 @@ final class NotchController {
         presence.onChange = { [weak self] fs, cam in
             guard let self else { return }
             self.model.inCall = cam && Store.shared.s.lightDuringCalls
-            if self.model.inCall { self.model.eyes.stop(); self.model.endWalk() }
             self.applyVisibility()
         }
         presence.start { [weak self] in self?.screen ?? NSScreen.main! }
@@ -147,7 +146,6 @@ final class NotchController {
 
         if hidden { return }
         if !model.expanded {
-            model.watchEyes(CGPoint(x: p.x - cx, y: top - p.y), screenHeight: s.frame.height)
             // The notch itself (a little wider), from the very top of the screen
             let w = model.collapsedWidth + 16
             let h = model.notchSize.height + 6

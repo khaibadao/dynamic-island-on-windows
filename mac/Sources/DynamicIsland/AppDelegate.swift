@@ -61,8 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Store.shared.change { $0.musicEnabled.toggle() }
         model.music.setEnabled(Store.shared.s.musicEnabled)
     }
-    @objc private func toggleCat(_ sender: NSMenuItem) { Store.shared.change { $0.showCat.toggle() }; model.endWalk() }
-    @objc private func toggleWalk(_ sender: NSMenuItem) { Store.shared.change { $0.mayWalks.toggle() }; model.endWalk() }
+    @objc private func toggleCat(_ sender: NSMenuItem) { Store.shared.change { $0.showCat.toggle() } }
     @objc private func toggleFullscreen(_ sender: NSMenuItem) { Store.shared.change { $0.hideInFullscreen.toggle() } }
     @objc private func toggleDnd(_ sender: NSMenuItem) { model.toggleDnd() }
     @objc private func setAmbient(_ sender: NSMenuItem) {
@@ -104,7 +103,6 @@ extension AppDelegate: NSMenuDelegate {
         _ = add(menu, "Giữ im Dynamic (bảng không tự đóng)", #selector(togglePin(_:)), on: model.pinned)
         _ = add(menu, "Không làm phiền", #selector(toggleDnd(_:)), on: s.doNotDisturb)
         _ = add(menu, "Hiện mèo", #selector(toggleCat(_:)), on: s.showCat)
-        _ = add(menu, "Mèo đi dạo", #selector(toggleWalk(_:)), on: s.mayWalks, enabled: s.showCat)
         _ = add(menu, "Ẩn khi toàn màn hình", #selector(toggleFullscreen(_:)), on: s.hideInFullscreen)
 
         let ambient = NSMenuItem(title: "Loang màu", action: nil, keyEquivalent: "")

@@ -4,7 +4,7 @@ import CoreMediaIO
 /// What's going on on the screen, checked every 2 s (Windows: the fullscreen / presenting /
 /// in-call checks in NotchWindow):
 /// - an app is full screen on the notch's display (video, a game, Keynote presenting) → the island hides;
-/// - the camera is on (a video call) → Mây and the eyes keep still and the effects get lighter.
+/// - the camera is on (a video call) → Mây keeps still and the effects get lighter.
 final class Presence {
     var onChange: ((_ fullscreen: Bool, _ camera: Bool) -> Void)?
     private var timer: Timer?

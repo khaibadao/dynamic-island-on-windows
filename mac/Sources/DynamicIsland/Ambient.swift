@@ -21,6 +21,16 @@ struct RGB: Equatable, Hashable {
         h /= 6
         return RGB.hsl(h, max(s, s < 0.15 ? 0.45 : 0.6), 0.64)
     }
+    var hsl: (h: Double, s: Double, l: Double) {
+        let mx = max(r, g, b), mn = min(r, g, b)
+        let l = (mx + mn) / 2, d = mx - mn
+        if d < 0.0001 { return (0, 0, l) }
+        let s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn)
+        var h = mx == r ? (g - b) / d + (g < b ? 6 : 0) : mx == g ? (b - r) / d + 2 : (r - g) / d + 4
+        h /= 6
+        return (h, s, l)
+    }
+
     static func hsl(_ h: Double, _ s: Double, _ l: Double) -> RGB {
         let q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q
         func hue(_ t0: Double) -> Double {
@@ -68,7 +78,23 @@ struct Palette: Equatable, Hashable {
             let c = RGB(r: Double(r / max(1, n)) / 255, g: Double(g / max(1, n)) / 255, b: Double(b / max(1, n)) / 255)
             return c.mix(c.vivid, 0.5)
         }
-        return Palette(colours: [sample(0.25, 0.3), sample(0.75, 0.35), sample(0.5, 0.8)])
+        return Palette(colours: [sample(0.25, 0.3), sample(0.75, 0.35), sample(0.5, 0.8)]).rich
+    }
+
+    /// Deep and saturated, never washed out: a grey or pale cover used to give a whitish-grey
+    /// backdrop. Each colour keeps its hue but gets real saturation and a darker lightness; a
+    /// colour with no hue borrows the most colourful one's (or a deep blue-violet if the whole
+    /// cover is grey).
+    var rich: Palette {
+        let parts = colours.map { $0.hsl }
+        let lead = parts.max { $0.s < $1.s }
+        let fallbackHue: Double = (lead?.s ?? 0) > 0.12 ? lead!.h : 0.68
+        return Palette(colours: parts.map { c in
+            let hue = c.s > 0.12 ? c.h : fallbackHue
+            let sat = min(1, max(0.62, c.s * 1.25))
+            let light = min(0.46, max(0.26, c.l * 0.75))
+            return RGB.hsl(hue, sat, light)
+        })
     }
 }
 

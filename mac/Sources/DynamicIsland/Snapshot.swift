@@ -76,18 +76,16 @@ enum Snapshot {
         add(("1c-tai-nghe", hs))
         let tm = model(); tm.quickTimer = QuickTimerState(minutes: 15, label: "Nấu mì", end: tm.now.addingTimeInterval(14 * 60 + 40))
         add(("1d-hen-gio", tm))
-        // Tai thỏ: eyes on the bare notch (a face at its peak), following the pointer, and Mây strolling
-        for (name, face, at) in [("1e-mat-vui", "happy", 1.2), ("1f-mat-tim", "love", 1.0), ("1g-mat-ngac-nhien", "surprise", 0.9),
-                                 ("1h-mat-hon", "angry", 1.0), ("1i-mat-chong-mat", "dizzy", 1.2), ("1j-mat-buon-ngu", "sleepy", 2.6)] {
-            let e = model(); e.eyes.play(face); e.eyes.started = Date().addingTimeInterval(-at)
-            add((name, e))
-        }
-        let follow = model(); playing(follow); follow.eyes.following = true; follow.eyes.look = CGPoint(x: -0.7, y: 0.5)
-        add(("1k-mat-nhin-theo", follow))
-        let stroll = model(); playing(stroll); stroll.walk = WalkState(start: Date(), toLeft: false, at: 0.13)
-        add(("1l-may-di-dao", stroll))
-        let leftCat = model(); playing(leftCat); leftCat.catOnLeft = true; leftCat.focus.preview(sessions: sampleForest(), running: nil)
-        add(("1m-may-ben-trai", leftCat))
+        // The record beside the pill: playing (turning, bars), paused (notch bare), with a tree growing
+        let paused = model(); playing(paused); paused.music.track?.playing = false
+        add(("1e-dia-than-dung", paused))
+        let both = model(); playing(both); both.focus.preview(sessions: sampleForest(), running: (50, 0.6, .Cherry))
+        add(("1f-dia-than-trong-cay", both))
+        // A grey, pale cover (like the one that made Trồng cây look washed out)
+        let greyArt = greyArtwork()
+        let grey = model(); playing(grey); grey.music.artwork = greyArt; grey.music.palette = Palette.from(greyArt)
+        grey.expanded = true; grey.tab = .focus; grey.moodOverride = .focus
+        add(("5d-trong-cay-bia-xam", grey))
         let belly = model(); playing(belly); belly.expanded = true; belly.tab = .music; belly.bellyUp = true
         add(("3f-may-nam-ngua", belly))
 
@@ -157,13 +155,15 @@ enum Snapshot {
                 TreeView(kind: .Cherry, dead: true, at: 1.0); TreeView(kind: .Maple, animated: false)
             })),
             ("p-slider", AnyView(ThinSlider(value: .constant(0.5)).frame(width: 120))),
-            ("p-mat", AnyView(eyeSheet())),
             ("p-led", AnyView(VStack(alignment: .trailing, spacing: 8) {
                 LedText(text: "14:40", colour: Theme.timer); LedText(text: "20:00", colour: Theme.focus); LedText(text: "1:05:09", colour: Theme.timer)
             })),
-            ("p-may", AnyView(HStack(spacing: 14) {
-                MayWalker(facingRight: false, size: 40); MayWalker(facingRight: true, size: 40); CatBelly(size: 44)
-            })),
+            ("p-dia-than", AnyView(HStack(spacing: 14) {
+                VinylRecord(artwork: sampleArtwork(), spinning: false, size: 28)
+                VinylRecord(artwork: sampleArtwork(), spinning: false, size: 96)
+                VinylRecord(artwork: greyArtwork(), spinning: false, size: 96)
+                VinylRecord(artwork: nil, spinning: false, size: 96)
+            }.padding(12).background(Color.black))),
             ("p-cai-dat", AnyView(SettingsView(store: Store.shared).frame(height: 440))),
             ("p-ban-moi", AnyView(UpdateView(updater: sampleUpdate()))),
         ]
@@ -202,24 +202,6 @@ enum Snapshot {
                 print("could not draw \(name)")
             }
         }
-    }
-
-    /// Every expression at its fullest moment, left and right eye.
-    static func eyeSheet() -> some View {
-        let peaks: [(String, Double)] = [("blink", 1.38), ("look", 1.0), ("happy", 1.2), ("wink", 1.5), ("surprise", 1.0), ("love", 1.0),
-                                         ("sleepy", 2.6), ("angry", 1.0), ("sad", 1.0), ("suspicious", 1.0), ("dizzy", 1.0)]
-        return VStack(alignment: .leading, spacing: 8) {
-            ForEach(0..<peaks.count, id: \.self) { i in
-                let (l, r, rot, _) = EyeBook.sample(EyeBook.all[peaks[i].0]!, peaks[i].1)
-                HStack(spacing: 10) {
-                    HStack(spacing: 6) { EyeView(e: l, left: true, height: 26); EyeView(e: r, left: false, height: 26) }
-                        .rotationEffect(.degrees(rot))
-                        .padding(6).background(RoundedRectangle(cornerRadius: 10).fill(Color.black))
-                    Text(EyeBook.all[peaks[i].0]!.name).font(.system(size: 12)).foregroundStyle(.white)
-                }
-            }
-        }
-        .padding(10).background(Color(white: 0.16))
     }
 
     static func sampleUpdate() -> Updater {
@@ -270,6 +252,19 @@ enum Snapshot {
             }
         }
         .padding(16)
+    }
+
+    /// A grey, pale cover: mist over a grey-blue sky, the kind that used to wash the backdrop out.
+    static func greyArtwork() -> NSImage {
+        let size = NSSize(width: 300, height: 300)
+        let img = NSImage(size: size)
+        img.lockFocus()
+        NSGradient(colors: [NSColor(red: 0.78, green: 0.81, blue: 0.84, alpha: 1), NSColor(red: 0.42, green: 0.48, blue: 0.54, alpha: 1)])?
+            .draw(in: NSRect(origin: .zero, size: size), angle: -90)
+        NSColor(white: 0.95, alpha: 0.6).setFill()
+        NSBezierPath(ovalIn: NSRect(x: 40, y: 150, width: 220, height: 60)).fill()
+        img.unlockFocus()
+        return img
     }
 
     /// A stand-in album cover: warm colours with a few shapes, like a real one.

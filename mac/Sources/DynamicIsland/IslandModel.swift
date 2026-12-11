@@ -97,22 +97,13 @@ final class IslandModel: ObservableObject {
     @Published var scheduleImportRequest = 0
     /// The open tab's own height (measured), so the panel fits it like on Windows.
     @Published var contentHeight: CGFloat = IslandModel.minContentHeight
-    // ── Tai thỏ & Mây (Windows: NotchEyes, MayWalker, MayPeek) ──
-    let eyes = EyesState()
-    /// Which end of the pill Mây peeks from; she strolls to the other end now and then.
-    @Published var catOnLeft = false
-    @Published var walk: WalkState?
+    // ── Mây in the open panel ──
     /// The pointer is close to Mây in the open panel: she rolls over for a belly rub.
     @Published var bellyUp = false
-    /// A video call (camera on): Mây sits still, no eyes, lighter effects.
+    /// A video call (camera on): Mây sits still, lighter effects.
     @Published var inCall = false
     /// The pointer is over a row that scrolls sideways itself (no tab swipe there).
     var sidewaysScrollHere = false
-    var eyesTimer: Timer?
-    var walkTimer: Timer?
-    var eyesPending: String?
-    var lastFace: String?
-    var eyeWatch = EyeWatch()
 
     private var clock: Timer?
     private var bag = Set<AnyCancellable>()
@@ -121,26 +112,23 @@ final class IslandModel: ObservableObject {
     /// Closed: the notch, a little wider when there's something to show beside it.
     var collapsedWidth: CGFloat {
         if pop != nil { return notchSize.width + popExtra }
-        let busy: Bool = music.track != nil || focus.running || focus.onBreak || quickTimer != nil
-        let eyesOut: CGFloat = eyes.visible && !busy && alert == nil ? 84 : 0
-        return notchSize.width + (alert != nil ? max(280, busyExtra) : busy ? busyExtra : eyesOut)
+        // a paused song alone leaves the notch bare (its record still sits beside it)
+        let busy: Bool = music.track?.playing == true || focus.running || focus.onBreak || quickTimer != nil
+        return notchSize.width + (alert != nil ? max(280, busyExtra) : busy ? busyExtra : 0)
     }
 
     /// The pill grows so each side of the notch fits what it shows (nothing slips under the
-    /// notch): left the leaf / stopwatch / cover, right the time, the sound bars and Mây.
+    /// notch): left the leaf / stopwatch, right the time and the sound bars. The cover is not
+    /// in the pill: it spins as a record of its own beside it.
     private var busyExtra: CGFloat {
         let focusOn: Bool = focus.running || focus.onBreak
         let led: Bool = focusOn || quickTimer != nil
         let bars: Bool = music.track?.playing == true
-        let cat: Bool = Store.shared.s.showCat
         var right: CGFloat = 0
         if led { right += 42 }
         if bars { right += 24 + (led ? 7 : 0) }
-        let catW: CGFloat = 22 * catGrowth + 6     // she grows with every tree
-        if cat && !catOnLeft { right += catW }
-        var left: CGFloat = 24
-        if cat && catOnLeft { left += catW }
-        let side: CGFloat = max(left, right, 52)
+        let left: CGFloat = led ? 24 : 0
+        let side: CGFloat = max(left, right, 34)
         return side * 2 + 2 * 10 + 8
     }
 
@@ -216,7 +204,6 @@ final class IslandModel: ObservableObject {
             let after = self.focus.focusedHours, before = after - Double(session.minutes) / 60
             let unlocked = session.success && TreeKind.allCases.contains { Double($0.unlockHours) > before && Double($0.unlockHours) <= after }
             self.moodFor(unlocked ? .excited : session.success ? .happy : .sad, seconds: unlocked ? 10 : session.success ? 8 : 10)
-            self.react(session.success ? "love" : "sad")
             if session.success { NSSound(named: "Glass")?.play() }
             // In Pomodoro the "rest now" message says the tree grew; one message, not two
             if session.success && self.focus.onBreak { return }
@@ -245,7 +232,7 @@ final class IslandModel: ObservableObject {
                         subtitle: "\(FocusService.rounds) phiên · \(FocusService.rounds * s.pomoStudy) phút học · \(FocusService.rounds) cây mới trong vườn",
                         symbol: "star.fill", tint: Color(hex: "#FFD60A"), tab: .focus)
         }
-        focus.onDistracted = { [weak self] name in self?.focusWidget?.nudge(name); self?.react("angry") }
+        focus.onDistracted = { [weak self] name in self?.focusWidget?.nudge(name) }
         let violet = Theme.deadlines, teal = Theme.schedule
         deadlines.onRemind = { [weak self] d, kind in
             let title = kind == "due" ? "Đến hạn: \(d.title)" : kind == "1h" ? "Còn 1 giờ: \(d.title)" : "Còn 1 ngày: \(d.title)"
@@ -302,7 +289,6 @@ final class IslandModel: ObservableObject {
                              clipboard.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
                              focus.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
                              deadlines.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
-                             eyes.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
                              schedule.objectWillChange.map { _ in () }.eraseToAnyPublisher())
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.objectWillChange.send() }
@@ -316,7 +302,6 @@ final class IslandModel: ObservableObject {
             self.quickTimerTick()
             if Int(self.now.timeIntervalSince1970) % 60 == 0 { self.weeklySummary() }
         }
-        startPet()
     }
 
     func alert(title: String, subtitle: String, symbol: String, tint: Color = .white, tab: IslandTab? = nil, bypassDnd: Bool = false,
@@ -344,7 +329,6 @@ final class IslandModel: ObservableObject {
         quickTimer = nil
         NSSound(named: "Glass")?.play()
         moodFor(.excited, seconds: 6)
-        react("surprise")
         alert(title: "Hết giờ ⏰", subtitle: "\(t.label) · \(t.minutes) phút đã xong", symbol: "timer", tint: Theme.timer, tab: .deadlines, bypassDnd: true)
     }
 

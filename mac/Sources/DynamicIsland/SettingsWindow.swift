@@ -42,7 +42,7 @@ struct SettingsView: View {
                        "Mặc định nốt vẫn trôi dù bật \"Reduce motion\" trong Accessibility. Bật mục này nếu bạn muốn hạn chế chuyển động trên màn hình.",
                        \.respectReduceMotion)
                 toggle("Nhẹ hiệu ứng khi đang gọi video",
-                       "Khi camera đang bật (Meet, Zoom, Teams, FaceTime…), nốt nhạc dừng trôi, mèo và mắt đứng yên để cuộc gọi mượt hơn. App chỉ xem macOS ghi là camera có đang được dùng không (như đèn xanh cạnh camera), không mở camera.",
+                       "Khi camera đang bật (Meet, Zoom, Teams, FaceTime…), nốt nhạc dừng trôi, Mây đứng yên để cuộc gọi mượt hơn. App chỉ xem macOS ghi là camera có đang được dùng không (như đèn xanh cạnh camera), không mở camera.",
                        \.lightDuringCalls)
                 toggle("Ẩn khỏi chia sẻ / quay màn hình",
                        "Khi bạn chia sẻ màn hình (Meet, Zoom…) hoặc quay màn hình, tai thỏ không hiện trong hình người khác thấy. Bạn vẫn thấy bình thường. Lưu ý: ảnh chụp màn hình cũng sẽ không có tai thỏ.",

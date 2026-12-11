@@ -13,6 +13,7 @@ struct ExpandedView: View {
             header.frame(height: model.headerHeight)
             HStack(alignment: .top, spacing: 0) {
                 sidebar.frame(width: 44, alignment: .leading).padding(.top, 2)
+                    .zIndex(1)   // nothing a tab draws past its edge can cover the tab icons
                 Group {
                     switch model.tab {
                     case .music: MusicTab()
@@ -48,12 +49,10 @@ struct ExpandedView: View {
                 else { MayCat(mood: model.catMood, size: 24 * model.catGrowth) }
             }
                 .frame(width: 44, height: 30, alignment: .center)
-                .background(
-                    // Pointer close to her (≈18 px around) → she rolls over for a belly rub
-                    Color.white.opacity(0.001).frame(width: 80, height: 64)
-                        .onHover { over in if model.bellyUp != over { model.bellyUp = over } }
-                )
                 .contentShape(Rectangle())
+                // pointer on her → she rolls over for a belly rub (only her own box: a wider
+                // invisible hover area sat over the first tab icon and took its clicks)
+                .onHover { over in if model.bellyUp != over { model.bellyUp = over } }
                 .onTapGesture { model.bellyUp = false; model.moodFor(.happy, seconds: 2.5) }   // a pat on the head
                 .padding(.trailing, 2)
                 .help(model.catTooltip)
@@ -248,6 +247,10 @@ struct Marquee: View {
                 .clipped()
             }
         }
+        // The scrolling title is drawn wider than its box and slides left over the cover and the
+        // tab icons; .clipped() hides that but doesn't stop it catching clicks, which is why the
+        // tab icons couldn't be clicked on Nhạc. The title takes no clicks at all.
+        .allowsHitTesting(false)
     }
 }
 
