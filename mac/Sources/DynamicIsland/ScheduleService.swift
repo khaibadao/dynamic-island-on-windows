@@ -19,6 +19,7 @@ final class ScheduleService: ObservableObject {
     var onUpcoming: ((ClassSlot, Date) -> Void)?
     /// 20:00: tomorrow's classes (only if there are any).
     var onTomorrow: (([ClassSlot]) -> Void)?
+    var onToday: (([ClassSlot]) -> Void)?
 
     init() {
         store.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &bag)
@@ -253,7 +254,20 @@ final class ScheduleService: ObservableObject {
         for c in on(now) {
             let left = c.start - m
             let key = "\(c.id)|\(Days.startOfDay(now).timeIntervalSince1970)"
-            if left > 0 && left <= 15 && reminded.insert(key).inserted { onUpcoming?(c, Days.at(now, minutes: c.start)) }
+            // 30 minutes, 10 minutes and as it starts (only the closest one if several passed)
+            let step: String? = left <= 0 && left > -5 ? "0" : left > 0 && left <= 10 ? "10" : left > 10 && left <= 30 ? "30" : nil
+            if let step, reminded.insert(key + "|" + step).inserted {
+                onUpcoming?(c, Days.at(now, minutes: c.start))
+                if step != "30" { reminded.insert(key + "|30") }
+                if step == "0" { reminded.insert(key + "|10") }
+            }
+        }
+        // 7:00 (or the first look after it): today's classes
+        if Days.calendar.component(.hour, from: now) >= 7,
+           store.s.todayNoticeDay.map({ Days.startOfDay($0) }) != Days.startOfDay(now) {
+            store.change { $0.todayNoticeDay = Days.startOfDay(now) }
+            let today = on(now).filter { $0.end > m }
+            if !today.isEmpty { onToday?(today) }
         }
         if Days.calendar.component(.hour, from: now) == 20,
            store.s.tomorrowNoticeDay.map({ Days.startOfDay($0) }) != Days.startOfDay(now) {

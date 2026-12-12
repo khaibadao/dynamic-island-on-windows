@@ -209,10 +209,15 @@ struct AmbientBackdrop: View {
             Color.black
             if !palette.isNone {
                 ZStack {
-                    TimelineView(.animation(minimumInterval: 1 / 30, paused: !moving)) { ctx in
-                        GeometryReader { g in
-                            layer(t: AnimClock.t(ctx.date), w: g.size.width, h: g.size.height)
+                    // Measure outside the clock: a paused clock (Loang màu Nhẹ) kept drawing the
+                    // colours at the panel's old size, leaving a lighter block in one corner
+                    // when the panel grew.
+                    GeometryReader { g in
+                        let w: CGFloat = g.size.width, h: CGFloat = g.size.height
+                        TimelineView(.animation(minimumInterval: 1 / 30, paused: !moving)) { ctx in
+                            layer(t: AnimClock.t(ctx.date), w: w, h: h)
                         }
+                        .id(Int(w) * 10_000 + Int(h))   // a new size draws afresh
                     }
                     // darker at the top and bottom so text stays readable on any cover
                     LinearGradient(stops: [.init(color: .black.opacity(0x4D / 255.0), location: 0),

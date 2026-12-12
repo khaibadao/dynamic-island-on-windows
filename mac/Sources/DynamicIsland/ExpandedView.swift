@@ -31,6 +31,11 @@ struct ExpandedView: View {
             .padding(.top, 6)
         }
         .padding(.leading, 10).padding(.trailing, 14).padding(.bottom, 12)
+        // Nhạc stretches to the space it's given, so coming back from a taller tab it kept that
+        // height: back to its own size each time it's opened.
+        .onChange(of: model.tab) { t in
+            if t == .music { withAnimation(.easeOut(duration: 0.2)) { model.contentHeight = IslandModel.minContentHeight } }
+        }
         .onPreferenceChange(ContentHeightKey.self) { h in
             let v = model.tab == .music ? IslandModel.minContentHeight : h
             if abs(v - model.contentHeight) > 0.5 { withAnimation(.easeOut(duration: 0.2)) { model.contentHeight = v } }

@@ -58,6 +58,7 @@ final class NotchController {
         // Opened while a message shows: go to where it belongs (Windows: a click on the message)
         model.$expanded.removeDuplicates().filter { $0 }.sink { [weak model] _ in
             if let tab = model?.alert?.tab { model?.tab = tab }
+            if model?.alert != nil { model?.dismissAlert() }
         }.store(in: &cancellables)
         // ⌃⌥N: the panel takes the keyboard so the box can be typed in right away
         model.$quickNoteRequest.dropFirst().sink { [weak self] _ in

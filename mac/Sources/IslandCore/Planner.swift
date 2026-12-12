@@ -8,6 +8,9 @@ public struct Deadline: Codable, Equatable, Identifiable {
     public var warned24h = false
     public var warned1h = false
     public var warnedDue = false
+    /// Reminder steps already shown ("3d", "1d", "6h", "1h", "15m", "due"). Optional so older
+    /// saved lists still load.
+    public var warnedSteps: [String]?
     /// An exam ("Thi …"): counted down in days, a notice each morning.
     public var exam = false
     /// Only a day was given (no time).

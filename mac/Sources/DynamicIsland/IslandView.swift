@@ -59,7 +59,7 @@ struct IslandView: View {
 
     private var size: CGSize {
         if model.expanded { return model.expandedSize }
-        if model.alert != nil { return CGSize(width: model.collapsedWidth, height: model.notchSize.height + 50) }
+        if model.alert != nil { return CGSize(width: model.collapsedWidth, height: model.pillHeight + 64) }
         return CGSize(width: model.collapsedWidth, height: model.pillHeight)
     }
     /// Loang màu: Đầy đủ (notes drift), Nhẹ (still), Tắt (plain black).
@@ -120,24 +120,27 @@ struct IslandView: View {
         } else if let a = model.alert {
             VStack(spacing: 0) {
                 CollapsedView().frame(height: model.pillHeight)
-                HStack(spacing: 10) {
+                // Clearer: a bigger icon on its colour, a bigger title, two lines of detail
+                HStack(spacing: 12) {
                     Group {
                         if let k = a.tree {
-                            TreeView(kind: k, dead: a.treeDead, animated: false, size: 26)
-                                .frame(width: 30, height: 30).background(Circle().fill(a.treeDead ? Theme.rgb(0x3A, 0x2E, 0x26) : Theme.rgb(0x1F, 0x3A, 0x2A)))
+                            TreeView(kind: k, dead: a.treeDead, animated: false, size: 32)
+                                .frame(width: 40, height: 40).background(Circle().fill(a.treeDead ? Theme.rgb(0x3A, 0x2E, 0x26) : Theme.rgb(0x1F, 0x3A, 0x2A)))
                                 .clipShape(Circle())
                         } else {
-                            Image(systemName: a.symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(a.tint)
-                                .frame(width: 30, height: 30).background(Circle().fill(Color.white.opacity(0.12)))
+                            Image(systemName: a.symbol).font(.system(size: 18, weight: .semibold)).foregroundStyle(a.tint)
+                                .frame(width: 40, height: 40).background(Circle().fill(a.tint.opacity(0.22)))
                         }
                     }
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(a.title).font(Theme.font(13, .semibold)).foregroundStyle(.white).lineLimit(1)
-                        Text(a.subtitle).font(Theme.font(11.5)).foregroundStyle(Theme.dim).lineLimit(1)
+                    .overlay(Circle().stroke(a.tint.opacity(a.urgent ? 0.9 : 0), lineWidth: 2).padding(-3))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(a.title).font(Theme.font(15, .semibold)).foregroundStyle(a.urgent ? a.tint : .white).lineLimit(1)
+                        Text(a.subtitle).font(Theme.font(12.5)).foregroundStyle(Color.white.opacity(0.78)).lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 18)
                 .padding(.top, 6)
             }
             .transition(.opacity)
@@ -166,7 +169,7 @@ struct CollapsedView: View {
         // below the notch for it, so the line passes *under* the notch instead of behind it,
         // and it stays clear of the round corners.
         .overlay(alignment: .bottom) {
-            if model.pop == nil, let pr = progress {
+            if model.pop == nil, model.alert == nil, let pr = progress {
                 ProgressUnderline(progress: pr.0, colour: pr.1)
                     .padding(.horizontal, 13)   // clear of the round ends
                     .padding(.bottom, 1)

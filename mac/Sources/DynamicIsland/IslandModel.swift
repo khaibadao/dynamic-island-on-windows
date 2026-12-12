@@ -47,6 +47,9 @@ struct IslandAlert: Identifiable, Equatable {
     /// A tree as the picture (Trồng cây messages).
     var tree: TreeKind?
     var treeDead = false
+    /// Stays until you look (open the panel) and plays a sound: a class starting, under an hour
+    /// to a deadline, an exam today.
+    var urgent = false
 }
 
 /// What grows out of the closed pill for a moment (Windows: VolumeView / HeadsetView).
@@ -104,6 +107,8 @@ final class IslandModel: ObservableObject {
     @Published var inCall = false
     /// The pointer is over a row that scrolls sideways itself (no tab swipe there).
     var sidewaysScrollHere = false
+    /// Time left on the tree / break a second ago (for "còn 5 phút").
+    var lastLeft: TimeInterval = 0
 
     private var clock: Timer?
     private var bag = Set<AnyCancellable>()
@@ -114,7 +119,7 @@ final class IslandModel: ObservableObject {
         if pop != nil { return notchSize.width + popExtra }
         // a paused song alone leaves the notch bare
         let busy: Bool = music.track?.playing == true || focus.running || focus.onBreak || quickTimer != nil
-        return notchSize.width + (alert != nil ? max(280, busyExtra) : busy ? busyExtra : 0)
+        return notchSize.width + (alert != nil ? max(360, busyExtra) : busy ? busyExtra : 0)
     }
 
     /// The pill grows so each side of the notch fits what it shows (nothing slips under the
@@ -153,7 +158,7 @@ final class IslandModel: ObservableObject {
 
     /// The closed pill is the notch's (= the menu bar's) height, plus a 3 pt strip under the
     /// notch for the progress line when there is one.
-    var pillHeight: CGFloat { hasProgress && pop == nil ? notchSize.height + 3 : notchSize.height }
+    var pillHeight: CGFloat { hasProgress && pop == nil && alert == nil ? notchSize.height + 3 : notchSize.height }
 
     /// Something with a progress line is showing (a tree, a break, the quick timer, a song).
     var hasProgress: Bool {
@@ -249,9 +254,15 @@ final class IslandModel: ObservableObject {
         focus.onDistracted = { [weak self] name in self?.focusWidget?.nudge(name) }
         let violet = Theme.deadlines, teal = Theme.schedule
         deadlines.onRemind = { [weak self] d, kind in
-            let title = kind == "due" ? "Đến hạn: \(d.title)" : kind == "1h" ? "Còn 1 giờ: \(d.title)" : "Còn 1 ngày: \(d.title)"
-            self?.alert(title: title, subtitle: "\(DeadlineText.hhmm(d.due)) · \(String(format: "%02d/%02d", Days.day(d.due), Days.month(d.due))) · mở để xem",
-                        symbol: "calendar.badge.exclamationmark", tint: violet, tab: .deadlines, bypassDnd: Store.shared.s.deadlinesBypassDnd)
+            let left: String = DeadlineText.left(d.due, now: Date())
+            let title: String = kind == "due" ? "Đến hạn: \(d.title)" : "\(d.title) · \(left)"
+            let soon: Bool = kind == "due" || kind == "15m" || kind == "1h"
+            let red = Color(hex: "#FF5C5C"), orange = Color(hex: "#FF9F0A")
+            let tint: Color = soon ? red : kind == "6h" ? orange : violet
+            let when: String = "\(DeadlineText.hhmm(d.due)) · \(String(format: "%02d/%02d", Days.day(d.due), Days.month(d.due)))"
+            self?.alert(title: title, subtitle: when + (soon ? " · làm ngay nhé" : " · mở để xem"),
+                        symbol: soon ? "exclamationmark.triangle.fill" : "calendar.badge.exclamationmark", tint: tint, tab: .deadlines,
+                        bypassDnd: Store.shared.s.deadlinesBypassDnd, urgent: soon)
         }
         deadlines.onSummary = { [weak self] next in
             let now = Date()
@@ -267,13 +278,22 @@ final class IslandModel: ObservableObject {
                              : "\(String(format: "%02d/%02d", Days.day(exams[0].due), Days.month(exams[0].due))) · \(DeadlineText.hhmm(exams[0].due)) · ôn dần là kịp")
                 : exams.map { "\($0.title) (\(DeadlineText.daysLeft($0.due, now: now)))" }.joined(separator: "  ·  ")
             self?.alert(title: exams.count == 1 ? "\(exams[0].title) · \(DeadlineText.daysLeft(exams[0].due, now: now))" : "\(exams.count) kỳ thi sắp tới",
-                        subtitle: body, symbol: "graduationcap.fill", tint: colour, tab: .deadlines, bypassDnd: true)
+                        subtitle: body, symbol: "graduationcap.fill", tint: colour, tab: .deadlines, bypassDnd: true, urgent: days <= 0)
         }
         schedule.deadlines = deadlines
         schedule.onUpcoming = { [weak self] c, start in
-            let mins = max(1, Int((start.timeIntervalSinceNow / 60).rounded()))
-            self?.alert(title: "Sắp vào \(c.subject)", subtitle: "\(DeadlineText.hhmm(start))" + (c.room.map { " · phòng \($0)" } ?? "") + " · còn \(mins) phút",
-                        symbol: "calendar", tint: teal, tab: .schedule)
+            let mins = Int((start.timeIntervalSinceNow / 60).rounded())
+            let room: String = c.room.map { " · phòng \($0)" } ?? ""
+            let starting: Bool = mins <= 0
+            self?.alert(title: starting ? "Vào học: \(c.subject)" : "\(c.subject) · còn \(mins) phút",
+                        subtitle: "\(Timetable.hm(c.start)) – \(Timetable.hm(c.end))" + room,
+                        symbol: starting ? "bell.fill" : "calendar", tint: teal, tab: .schedule, urgent: starting)
+        }
+        schedule.onToday = { [weak self] list in
+            let first = list[0]
+            let more: String = list.count > 1 ? " · rồi \(list[1].subject) lúc \(Timetable.hm(list[1].start))" : ""
+            self?.alert(title: "Hôm nay bạn có \(list.count) buổi học", subtitle: "\(Timetable.hm(first.start)) \(first.subject)" + more,
+                        symbol: "sun.max.fill", tint: teal, tab: .schedule)
         }
         schedule.onTomorrow = { [weak self] list in
             self?.alert(title: "Mai bạn có \(list.count) buổi học",
@@ -294,10 +314,8 @@ final class IslandModel: ObservableObject {
         }
         devices.start()
         HotKey.register(keyCode: 45 /* N */, control: true, option: true) { [weak self] in self?.openQuickNote() }
-        music.onTrackChange = { [weak self] t in
-            guard let self, !self.expanded else { return }
-            self.alert(title: t.title, subtitle: t.artist, symbol: "music.note")
-        }
+        // No message when the song changes: it only changes quietly in the pill and the panel
+        // (a browser tab's title changing — a new Messenger message — looked like a new song).
         // Children publish their own changes; pass them on so the views refresh
         Publishers.MergeMany(music.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
                              clipboard.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
@@ -313,22 +331,46 @@ final class IslandModel: ObservableObject {
             self.now = Date()
             if Int(self.now.timeIntervalSince1970) % 30 == 0 { self.battery = SystemInfo.battery() }
             self.focus.tick()
+            self.fiveMinutesLeft()
             self.quickTimerTick()
             if Int(self.now.timeIntervalSince1970) % 60 == 0 { self.weeklySummary() }
         }
     }
 
+    /// A message on the island. Shown 8 s (was 4.5 s, easy to miss); urgent ones stay until
+    /// you open the panel (10 minutes at most), ring once and get through Không làm phiền.
     func alert(title: String, subtitle: String, symbol: String, tint: Color = .white, tab: IslandTab? = nil, bypassDnd: Bool = false,
-               tree: TreeKind? = nil, treeDead: Bool = false) {
-        if Store.shared.s.doNotDisturb && !bypassDnd { return }
+               tree: TreeKind? = nil, treeDead: Bool = false, urgent: Bool = false) {
+        if Store.shared.s.doNotDisturb && !bypassDnd && !urgent { return }
         DispatchQueue.main.async {
             withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) {
-                self.alert = IslandAlert(title: title, subtitle: subtitle, symbol: symbol, tint: tint, tab: tab, tree: tree, treeDead: treeDead)
+                self.alert = IslandAlert(title: title, subtitle: subtitle, symbol: symbol, tint: tint, tab: tab, tree: tree, treeDead: treeDead, urgent: urgent)
             }
+            if urgent { NSSound(named: "Ping")?.play() }
             self.alertTimer?.invalidate()
-            self.alertTimer = Timer.scheduledTimer(withTimeInterval: 4.5, repeats: false) { [weak self] _ in
+            self.alertTimer = Timer.scheduledTimer(withTimeInterval: urgent ? 600 : 8, repeats: false) { [weak self] _ in
                 withAnimation(.spring(response: 0.42, dampingFraction: 0.85)) { self?.alert = nil }
             }
+        }
+    }
+
+    /// Looked at: opening the panel puts the message away (after taking you to its tab).
+    func dismissAlert() {
+        alertTimer?.invalidate()
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.85)) { alert = nil }
+    }
+
+    /// "Còn 5 phút" while a tree grows and before a break ends.
+    private func fiveMinutesLeft() {
+        let f = focus
+        let left: TimeInterval = f.running ? f.remaining : f.onBreak ? f.breakRemaining : 0
+        defer { lastLeft = left }
+        guard left > 0, lastLeft > 300, left <= 300 else { return }
+        if f.running {
+            alert(title: "Còn 5 phút · \(f.currentKind.name) sắp lớn", subtitle: "Cố thêm chút nữa, đừng bỏ cuộc nhé",
+                  symbol: "leaf.fill", tint: Theme.focus, tab: .focus, tree: f.currentKind)
+        } else {
+            alert(title: "Còn 5 phút nghỉ", subtitle: "Chuẩn bị quay lại học nhé", symbol: "cup.and.saucer.fill", tint: Theme.timer, tab: .focus)
         }
     }
 

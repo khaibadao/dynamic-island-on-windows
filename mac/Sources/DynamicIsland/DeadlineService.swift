@@ -115,6 +115,9 @@ final class DeadlineService: ObservableObject {
     }
 
     // ── Every 30 s ──
+    /// Reminder steps, furthest first: (name, seconds before the time).
+    static let steps: [(String, TimeInterval)] = [("3d", 3 * 86400), ("1d", 86400), ("6h", 6 * 3600), ("1h", 3600), ("15m", 900), ("due", 0)]
+
     func check() {
         let now = Date()
         var fired: [(Deadline, String)] = []
@@ -124,13 +127,24 @@ final class DeadlineService: ObservableObject {
             if d.due.timeIntervalSince(now) < -2 * 86400 { dirty = true; return true }
             return false
         }
+        // More reminders so nothing is missed: 3 days, 1 day, 6 hours, 1 hour, 15 minutes and at
+        // the time. Only the closest step fires (one added 2 days ahead gets "3d" now, then "1d"…);
+        // the steps before it count as done.
         for i in s.deadlines.indices {
             let left = s.deadlines[i].due.timeIntervalSince(now)
-            var kind: String?
-            if !s.deadlines[i].warnedDue && left <= 0 { kind = "due"; s.deadlines[i].warnedDue = true; s.deadlines[i].warned1h = true; s.deadlines[i].warned24h = true }
-            else if !s.deadlines[i].warned1h && left <= 3600 { kind = "1h"; s.deadlines[i].warned1h = true; s.deadlines[i].warned24h = true }
-            else if !s.deadlines[i].warned24h && left <= 86400 { kind = "24h"; s.deadlines[i].warned24h = true }
-            if let kind { dirty = true; lastReminder = now; fired.append((s.deadlines[i], kind)) }
+            if left < -3600 { continue }
+            var done = Set(s.deadlines[i].warnedSteps ?? [])
+            if s.deadlines[i].warnedDue { done.insert("due") }
+            guard let at = Self.steps.lastIndex(where: { left <= $0.1 }) else { continue }
+            let step = Self.steps[at].0
+            if done.contains(step) { continue }
+            for k in 0...at { done.insert(Self.steps[k].0) }
+            s.deadlines[i].warnedSteps = Self.steps.map(\.0).filter { done.contains($0) }
+            if step == "due" { s.deadlines[i].warnedDue = true }
+            if left <= 3600 { s.deadlines[i].warned1h = true }
+            s.deadlines[i].warned24h = true
+            dirty = true; lastReminder = now
+            fired.append((s.deadlines[i], step))
         }
         let hour = Days.calendar.component(.hour, from: now), minute = Days.calendar.component(.minute, from: now)
         var summary: [Deadline]?

@@ -43,9 +43,19 @@ enum Snapshot {
         let closed = model(); playing(closed)
         add(("1-dong-co-nhac", closed))
 
-        let alert = model(); playing(alert)
-        alert.alert = IslandAlert(title: "Thì Vui Biết Mấy", subtitle: "The Flob ft. Phùng Khánh Linh", symbol: "music.note")
-        add(("2-bao-bai-moi", alert))
+        // messages: an ordinary reminder, an urgent one (stays, rings), a tree one
+        let a1 = model(); playing(a1)
+        a1.alert = IslandAlert(title: "Nộp lab 3 OSG202 · còn 6 giờ", subtitle: "23:00 · 12/12 · mở để xem", symbol: "calendar.badge.exclamationmark",
+                               tint: Color(hex: "#FF9F0A"), tab: .deadlines)
+        add(("2-thong-bao", a1))
+        let a2 = model()
+        a2.alert = IslandAlert(title: "Vào học: Văn thầy Dũng", subtitle: "17:00 – 19:00 · phòng 304", symbol: "bell.fill",
+                               tint: Theme.schedule, tab: .schedule, urgent: true)
+        add(("2b-thong-bao-gap", a2))
+        let a3 = model()
+        a3.alert = IslandAlert(title: "Còn 5 phút · Anh đào sắp lớn", subtitle: "Cố thêm chút nữa, đừng bỏ cuộc nhé", symbol: "leaf.fill",
+                               tint: Theme.focus, tab: .focus, tree: .Cherry)
+        add(("2c-thong-bao-cay", a3))
 
         // the open music tab at three moments, to see the notes, glows and Mây move
         for (i, t) in [0.0, 4.0, 8.0].enumerated() {

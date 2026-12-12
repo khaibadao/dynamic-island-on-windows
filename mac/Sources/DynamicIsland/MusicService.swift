@@ -152,7 +152,7 @@ final class MusicService: ObservableObject {
         elapsedAt = (elapsed, stamp)
         let bundle = (state["parentApplicationBundleIdentifier"] as? String) ?? (state["bundleIdentifier"] as? String) ?? ""
 
-        let new = Track(title: title, artist: (state["artist"] as? String) ?? (state["album"] as? String) ?? "",
+        let new = Track(title: Self.tidy(title), artist: (state["artist"] as? String) ?? (state["album"] as? String) ?? "",
                         artworkURL: nil, playing: playing, position: position(playing: playing, duration: duration),
                         duration: duration, app: Self.appName(bundle))
         let old = track
@@ -317,5 +317,21 @@ final class MusicService: ObservableObject {
             NSAppleScript(source: "tell application \"\(app)\" to \(command)")?.executeAndReturnError(&error)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self?.poll() }
         }
+    }
+
+    /// A web page's title without the site's name and unread count:
+    /// "(3) Rhythm - Xưởng làm nhạc | Messenger" → "Rhythm - Xưởng làm nhạc".
+    static func tidy(_ title: String) -> String {
+        var t = title.trimmingCharacters(in: .whitespaces)
+        if t.hasPrefix("("), let close = t.firstIndex(of: ")"), t[t.index(after: t.startIndex)..<close].allSatisfy(\.isNumber) {
+            t = String(t[t.index(after: close)...]).trimmingCharacters(in: .whitespaces)
+        }
+        let sites = ["Messenger", "Facebook", "Discord", "YouTube", "YouTube Music", "Instagram", "TikTok", "Zalo", "SoundCloud", "Spotify", "Zing MP3", "NhacCuaTui"]
+        for sep in [" | ", " - ", " – ", " · "] {
+            for site in sites where t.hasSuffix(sep + site) {
+                t = String(t.dropLast(sep.count + site.count)).trimmingCharacters(in: .whitespaces)
+            }
+        }
+        return t.isEmpty ? title : t
     }
 }

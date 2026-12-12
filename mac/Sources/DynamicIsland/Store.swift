@@ -63,6 +63,7 @@ struct AppSettings: Codable {
     var scheduleSources: [ScheduleSource] = []
     var scheduleReminders = true
     var tomorrowNoticeDay: Date?
+    var todayNoticeDay: Date?
     var scheduleKinds: [String: String] = [:]
     var customKinds: [SessionKind] = []
 
@@ -103,7 +104,7 @@ struct AppSettings: Codable {
         deadlines = v(.deadlines, d.deadlines); notes = v(.notes, d.notes); examNoticeDay = v(.examNoticeDay, d.examNoticeDay)
         deadlinesBypassDnd = v(.deadlinesBypassDnd, d.deadlinesBypassDnd)
         schedule = v(.schedule, d.schedule); scheduleSources = v(.scheduleSources, d.scheduleSources)
-        scheduleReminders = v(.scheduleReminders, d.scheduleReminders); tomorrowNoticeDay = v(.tomorrowNoticeDay, d.tomorrowNoticeDay)
+        scheduleReminders = v(.scheduleReminders, d.scheduleReminders); tomorrowNoticeDay = v(.tomorrowNoticeDay, d.tomorrowNoticeDay); todayNoticeDay = v(.todayNoticeDay, d.todayNoticeDay)
         scheduleKinds = v(.scheduleKinds, d.scheduleKinds); customKinds = v(.customKinds, d.customKinds)
         ambient = v(.ambient, d.ambient); mayWalks = v(.mayWalks, d.mayWalks); showCat = v(.showCat, d.showCat)
         hideInFullscreen = v(.hideInFullscreen, d.hideInFullscreen); doNotDisturb = v(.doNotDisturb, d.doNotDisturb)
