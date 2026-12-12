@@ -133,7 +133,7 @@ final class IslandModel: ObservableObject {
         }
         let left: CGFloat = counting || bars ? 18 : 0
         let side: CGFloat = max(left, right, 26)
-        return side * 2 + 2 * 10
+        return side * 2 + 2 * 12
     }
 
     private var popExtra: CGFloat {

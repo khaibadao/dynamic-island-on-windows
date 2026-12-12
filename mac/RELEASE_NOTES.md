@@ -1,7 +1,7 @@
 ## Dynamic Island cho Mac 0.2.0-beta.7
 
 **Viên tai thỏ bớt vuông**
-- Góc dưới bo tròn như tai thỏ thật.
+- Hai đầu viên bo tròn hẳn như viên thuốc, không còn trông như hộp vuông.
 - Hai góc trên cong loe ra chỗ chạm mép màn hình, nên viên trông như tai thỏ dài ra chứ không phải một khối dán lên. Bảng mở ra cũng có góc cong như vậy.
 
 **Vạch tiến độ chạy dọc mép dưới**

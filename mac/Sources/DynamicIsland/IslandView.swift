@@ -72,14 +72,15 @@ struct IslandView: View {
         if s.respectReduceMotion && NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { return false }
         return true
     }
-    /// Round like the real notch: about 0.4 of the closed pill's height.
-    private var radius: CGFloat { model.expanded ? 23 : model.alert != nil ? 20 : 13 }
+    /// Not boxy: the closed pill's ends are fully round (half its height), like a capsule
+    /// hanging from the top edge.
+    private var radius: CGFloat { model.expanded ? 23 : model.alert != nil ? 22 : model.pillHeight / 2 }
     /// The curved shoulders where it meets the screen's top edge (none round the bare notch,
     /// which keeps exactly the notch's own shape).
     private var shoulder: CGFloat {
         if model.expanded { return 10 }
         let grown: Bool = model.collapsedWidth > model.notchSize.width + 1 || model.alert != nil
-        return grown ? 7 : 0
+        return grown ? 10 : 0
     }
 
     /// A faint edge on the open panel only.
@@ -158,7 +159,7 @@ struct CollapsedView: View {
         Group {
             if let pop = model.pop { PopView(pop: pop) } else { rest }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 12)
         .frame(height: model.notchSize.height)
         .frame(height: model.pillHeight, alignment: .top)
         // The progress runs along the very bottom, all the way across: the pill reaches 3 pt
@@ -167,7 +168,7 @@ struct CollapsedView: View {
         .overlay(alignment: .bottom) {
             if model.pop == nil, let pr = progress {
                 ProgressUnderline(progress: pr.0, colour: pr.1)
-                    .padding(.horizontal, 9)
+                    .padding(.horizontal, 13)   // clear of the round ends
                     .padding(.bottom, 1)
             }
         }
