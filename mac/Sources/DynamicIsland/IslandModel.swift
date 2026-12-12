@@ -151,8 +151,14 @@ final class IslandModel: ObservableObject {
     /// The status row shares the notch's band at the top of the screen.
     var headerHeight: CGFloat { max(30, notchSize.height) }
 
-    /// The closed pill is exactly the notch's (= the menu bar's) height: it sits in the menu bar.
-    var pillHeight: CGFloat { notchSize.height }
+    /// The closed pill is the notch's (= the menu bar's) height, plus a 3 pt strip under the
+    /// notch for the progress line when there is one.
+    var pillHeight: CGFloat { hasProgress && pop == nil ? notchSize.height + 3 : notchSize.height }
+
+    /// Something with a progress line is showing (a tree, a break, the quick timer, a song).
+    var hasProgress: Bool {
+        focus.running || focus.onBreak || quickTimer != nil || (music.track?.playing == true && (music.track?.duration ?? 0) > 0)
+    }
     /// The Windows panel's content MinHeight (128) plus the music row's margins.
     static let minContentHeight: CGFloat = 132
     static let maxContentHeight: CGFloat = 330

@@ -159,7 +159,18 @@ struct CollapsedView: View {
             if let pop = model.pop { PopView(pop: pop) } else { rest }
         }
         .padding(.horizontal, 10)
-        .frame(height: model.pillHeight)
+        .frame(height: model.notchSize.height)
+        .frame(height: model.pillHeight, alignment: .top)
+        // The progress runs along the very bottom, all the way across: the pill reaches 3 pt
+        // below the notch for it, so the line passes *under* the notch instead of behind it,
+        // and it stays clear of the round corners.
+        .overlay(alignment: .bottom) {
+            if model.pop == nil, let pr = progress {
+                ProgressUnderline(progress: pr.0, colour: pr.1)
+                    .padding(.horizontal, 9)
+                    .padding(.bottom, 1)
+            }
+        }
     }
 
     @ViewBuilder private var rest: some View {
@@ -185,12 +196,7 @@ struct CollapsedView: View {
                     Bars(playing: true, tint: barTint).frame(width: 24, height: 14)
                 }
             }
-            // the progress sits right under the time (or the bars), well clear of the notch
-            // and the pill's edges, which used to hide it
-            .overlay(alignment: .bottom) {
-                if let pr = progress { ProgressUnderline(progress: pr.0, colour: pr.1).offset(y: 5) }
-            }
-            .offset(y: progress == nil ? 0 : -2)
+
         }
     }
 

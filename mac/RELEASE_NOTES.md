@@ -4,8 +4,8 @@
 - Góc dưới bo tròn như tai thỏ thật.
 - Hai góc trên cong loe ra chỗ chạm mép màn hình, nên viên trông như tai thỏ dài ra chứ không phải một khối dán lên. Bảng mở ra cũng có góc cong như vậy.
 
-**Vạch tiến độ dễ thấy hơn**
-- Vạch chuyển vào nằm ngay dưới chữ số giờ (hoặc dưới sóng nhạc), không còn bị tai thỏ hay góc bo che.
+**Vạch tiến độ chạy dọc mép dưới**
+- Vạch chạy liền một đường dưới đáy viên, đầy dần từ trái sang phải. Viên dài xuống dưới tai thỏ đúng 3 điểm để vạch đi *bên dưới* tai thỏ, không bị che.
 - Xanh khi trồng cây, cam khi nghỉ / hẹn giờ, màu bài hát khi nghe nhạc.
 
 **Cài / cập nhật**: bấm "Kiểm tra cập nhật" ở menu trên thanh menu, hoặc dán vào Terminal:
