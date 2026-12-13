@@ -475,6 +475,3 @@ struct Bars: View {
         }
     }
 }
-        }
-    }
-}
