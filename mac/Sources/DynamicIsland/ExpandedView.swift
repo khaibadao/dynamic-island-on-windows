@@ -149,8 +149,8 @@ struct SideTabButton: View {
             // the tab's own colour (pink for Nhạc, green for Trồng cây…), lighter than the open tab's,
             // with a soft glow of the same colour
             .background(RoundedRectangle(cornerRadius: 12)
-                .fill(on ? tab.tint.opacity(0.2) : tab.tint.opacity(hover ? 0.14 : 0))
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(tab.tint.opacity(hover && !on ? 0.35 : 0), lineWidth: 1)))
+                .fill(on ? tab.tint.opacity(0.2) : tab.tint.opacity(hover ? 0.17 : 0))
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(tab.tint.opacity(hover && !on ? 0.3 : 0), lineWidth: 1)))
             .shadow(color: tab.tint.opacity(hover && !on && !Theme.noGPU ? 0.45 : 0), radius: 6)
             .contentShape(Rectangle())
             .onHover { h in
