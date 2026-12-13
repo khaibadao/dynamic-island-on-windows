@@ -117,19 +117,45 @@ struct ExpandedView: View {
     private var sidebar: some View {
         VStack(spacing: 1) {
             ForEach(IslandTab.allCases) { tab in
-                let on = model.tab == tab
-                Image(systemName: tab.symbol)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(tab.tint.opacity(on ? 1 : 0.63))
-                    .opacity(on ? 1 : 0.8)
-                    .frame(width: 32, height: 26)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(on ? tab.tint.opacity(0.2) : .clear))
-                    .tap { withAnimation(.easeOut(duration: 0.18)) { model.tab = tab } }
-                    .help(tab.title)
+                SideTabButton(tab: tab, on: model.tab == tab) {
+                    withAnimation(.easeOut(duration: 0.18)) { model.tab = tab }
+                }
             }
         }
         .padding(.horizontal, 2).padding(.vertical, 3)
         .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0x14 / 255.0)))
+    }
+}
+
+/// A tab icon in the side bar. Pointer on it (Windows: a faint white rounded block behind a
+/// tab that isn't open): the block fades in, the icon brightens and grows a little, the hand
+/// cursor shows, and its name appears after a moment.
+struct SideTabButton: View {
+    let tab: IslandTab
+    let on: Bool
+    let action: () -> Void
+    /// Pictures: drawn as if the pointer were on it.
+    var previewHover = false
+    @State private var hovering = false
+    private var hover: Bool { hovering || previewHover }
+
+    var body: some View {
+        Image(systemName: tab.symbol)
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(tab.tint.opacity(on || hover ? 1 : 0.63))
+            .opacity(on || hover ? 1 : 0.8)
+            .scaleEffect(hover && !on ? 1.12 : 1)
+            .frame(width: 32, height: 26)
+            .background(RoundedRectangle(cornerRadius: 12)
+                .fill(on ? tab.tint.opacity(0.2) : Color.white.opacity(hover ? 0x18 / 255.0 : 0)))
+            .contentShape(Rectangle())
+            .onHover { h in
+                withAnimation(.easeOut(duration: 0.15)) { hovering = h }
+                if h { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+            }
+            .onDisappear { if hovering { NSCursor.pop(); hovering = false } }
+            .tap(action)
+            .help(tab.title)
     }
 }
 

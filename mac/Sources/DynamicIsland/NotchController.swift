@@ -104,6 +104,17 @@ final class NotchController {
     }
     private let presence = Presence()
     private var hidden = false
+    private var faded = false
+
+    /// Nearly see-through while the pointer is over the closed pill but not at the top edge.
+    private func setFaded(_ on: Bool) {
+        if on == faded { return }
+        faded = on
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = on ? 0.15 : 0.25
+            panel.animator().alphaValue = hidden ? 0 : on ? 0.15 : 1
+        }
+    }
 
     /// Hidden while something is full screen (if that's switched on), never while it's open.
     private func applyVisibility() {
@@ -112,7 +123,7 @@ final class NotchController {
         hidden = hide
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.2
-            panel.animator().alphaValue = hide ? 0 : 1
+            panel.animator().alphaValue = hide ? 0 : faded ? 0.15 : 1
         }
     }
 
@@ -147,11 +158,15 @@ final class NotchController {
 
         if hidden { return }
         if !model.expanded {
-            // The notch itself (a little wider), from the very top of the screen
+            // As on Windows: only the very top edge (the last 3 pt, where the pointer stops)
+            // opens the island. Over the rest of the pill it just fades away so what's under
+            // it can be seen and clicked (clicks go through while it's closed).
             let w = model.collapsedWidth + 16
-            let h = model.notchSize.height + 6
-            let inZone = abs(p.x - cx) <= w / 2 && p.y >= top - h && p.y <= top + 1
-            if inZone { model.expanded = true; leftAt = nil }
+            let h = model.pillHeight + 6
+            let overPill = abs(p.x - cx) <= w / 2 && p.y >= top - h && p.y <= top + 1
+            let atEdge = abs(p.x - cx) <= w / 2 && p.y >= top - 3
+            if atEdge { setFaded(false); model.expanded = true; leftAt = nil; return }
+            setFaded(overPill)
             return
         }
 

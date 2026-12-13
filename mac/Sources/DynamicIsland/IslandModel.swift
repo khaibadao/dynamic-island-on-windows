@@ -314,6 +314,11 @@ final class IslandModel: ObservableObject {
         }
         devices.start()
         HotKey.register(keyCode: 45 /* N */, control: true, option: true) { [weak self] in self?.openQuickNote() }
+        // Listen to the real sound only while a song plays (not in pictures)
+        if !Store.inMemory {
+            music.$track.map { $0?.playing == true }.removeDuplicates().receive(on: DispatchQueue.main)
+                .sink { AudioLevels.shared.setPlaying($0) }.store(in: &bag)
+        }
         // No message when the song changes: it only changes quietly in the pill and the panel
         // (a browser tab's title changing — a new Messenger message — looked like a new song).
         // Children publish their own changes; pass them on so the views refresh

@@ -449,17 +449,32 @@ struct Artwork: View {
 struct Bars: View {
     let playing: Bool
     var tint: Color = .white
+    @ObservedObject private var audio = AudioLevels.shared
     static let speeds: [Double] = [0.42, 0.56, 0.36, 0.50, 0.44, 0.62, 0.38]
     static let rest: [Double] = [0.3, 0.55, 0.4, 0.7, 0.45, 0.6, 0.35]
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: !playing)) { ctx in
-            let t = AnimClock.t(ctx.date)
+        if playing && audio.live {
+            // The real sound: low notes left, high notes right
             HStack(alignment: .center, spacing: 1.6) {
                 ForEach(0..<7, id: \.self) { i in
                     Capsule().fill(tint).frame(width: 2)
-                        .scaleEffect(x: 1, y: CGFloat(playing ? AnimClock.swing(t, 0.2, 1.0, Self.speeds[i]) : Self.rest[i]), anchor: .center)
+                        .scaleEffect(x: 1, y: CGFloat(0.15 + 0.85 * Double(audio.levels[i])), anchor: .center)
                 }
             }
+            .animation(.linear(duration: 0.05), value: audio.levels)
+        } else {
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: !playing)) { ctx in
+                let t = AnimClock.t(ctx.date)
+                HStack(alignment: .center, spacing: 1.6) {
+                    ForEach(0..<7, id: \.self) { i in
+                        Capsule().fill(tint).frame(width: 2)
+                            .scaleEffect(x: 1, y: CGFloat(playing ? AnimClock.swing(t, 0.2, 1.0, Self.speeds[i]) : Self.rest[i]), anchor: .center)
+                    }
+                }
+            }
+        }
+    }
+}
         }
     }
 }

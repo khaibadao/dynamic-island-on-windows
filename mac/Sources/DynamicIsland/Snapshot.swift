@@ -166,6 +166,17 @@ enum Snapshot {
                 TreeView(kind: .Cherry, dead: true, at: 1.0); TreeView(kind: .Maple, animated: false)
             })),
             ("p-slider", AnyView(ThinSlider(value: .constant(0.5)).frame(width: 120))),
+            ("p-icon-hover", AnyView(HStack(spacing: 30) {
+                ForEach([false, true], id: \.self) { h in
+                    VStack(spacing: 1) {
+                        ForEach(IslandTab.allCases) { t in
+                            SideTabButton(tab: t, on: t == .music, action: {}, previewHover: h && t == .focus)
+                        }
+                    }
+                    .padding(.horizontal, 2).padding(.vertical, 3)
+                    .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0x14 / 255.0)))
+                }
+            }.scaleEffect(2.5).frame(width: 300, height: 400).background(Color(white: 0.08)))),
             ("p-cai-dat", AnyView(SettingsView(store: Store.shared).frame(height: 440))),
             ("p-ban-moi", AnyView(UpdateView(updater: sampleUpdate()))),
         ]

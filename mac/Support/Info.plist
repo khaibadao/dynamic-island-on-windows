@@ -12,6 +12,7 @@
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
+    <key>NSAudioCaptureUsageDescription</key><string>Để sóng nhạc trên tai thỏ nhảy theo đúng bài đang phát. Chỉ đo độ to nhỏ trên máy, không ghi lại và không gửi đi đâu.</string>
     <key>NSAppleEventsUsageDescription</key><string>Để hiện bài đang phát và điều khiển nhạc trong Spotify / Apple Music.</string>
 </dict>
 </plist>
