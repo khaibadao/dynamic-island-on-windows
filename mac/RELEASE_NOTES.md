@@ -9,7 +9,7 @@
 - Lần đầu macOS hỏi quyền "ghi âm thanh hệ thống": bấm Cho phép. App chỉ đo độ to nhỏ trên máy, không ghi lại và không gửi đi đâu. Không cho phép thì sóng giữ kiểu hoạt ảnh như trước.
 
 **Hiệu ứng rê chuột vào icon tab**
-- Như bản Windows: ô nền mờ hiện ra sau icon, icon sáng và to lên một chút, con trỏ thành bàn tay, hiện tên tab.
+- Ô nền màu theo từng tab (hồng cho Nhạc, xanh lá cho Trồng cây…) hiện ra sau icon, có viền và ánh sáng nhẹ cùng màu; icon sáng và to lên một chút, con trỏ thành bàn tay, hiện tên tab.
 
 **Cài / cập nhật**: bấm "Kiểm tra cập nhật" ở menu trên thanh menu, hoặc dán vào Terminal:
 
