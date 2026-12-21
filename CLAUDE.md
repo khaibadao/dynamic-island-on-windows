@@ -139,7 +139,7 @@ swift test --filter IslandCoreTests   # 28 tests, must pass
 
 ## Pending (as of 2026-12-21)
 
-- Released Mac 0.2.0-beta.10 and Windows 2.10.0-beta.2. Waiting for his feedback:
+- Released Windows 2.10.0 (stable, latest) and Mac 0.2.0-beta.10 (still a beta: he has not checked it on the Mac yet; make it stable only when he says so). Waiting for his feedback:
   - Mac: banner mirroring on the real Mac (it was never tested with real banners: no Accessibility in the shell). The drop-and-spread message. Widget drag and fade. Clipboard grid and drag-out.
   - Windows: Cỡ tai thỏ, including whether Tự động picks well on friends' screens. The image grid. Both were written without a Windows build here.
 - Not done: scaling the separate Windows notification island (IslandWindow) with Cỡ tai thỏ.
