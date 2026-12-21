@@ -18,6 +18,7 @@ struct ExpandedView: View {
                     switch model.tab {
                     case .music: MusicTab()
                     case .focus: FocusTab()
+                    case .notifications: NotificationsTab()
                     case .clipboard: ClipboardTab()
                     case .deadlines: DeadlinesTab()
                     case .schedule: ScheduleTab()
@@ -47,19 +48,36 @@ struct ExpandedView: View {
     }
 
     // ── Status row, left and right of the notch ──
+    /// Each side of the notch gets an equal half; what's in it sits in the middle of its half,
+    /// so the gap at the outer edge matches the gap at the notch (nothing runs under it).
+    private var halfWidths: (CGFloat, CGFloat) {
+        let w: CGFloat = model.expandedSize.width / 2
+        let notch: CGFloat = model.hasNotch ? model.notchSize.width / 2 + 6 : 6
+        return (w - 10 - notch, w - 14 - notch)
+    }
+
     private var header: some View {
+        let (lw, rw) = halfWidths
+        return HStack(spacing: 0) {
+            leftStatus.frame(width: lw, alignment: .center)
+            Spacer(minLength: 0)
+            rightButtons.frame(width: rw, alignment: .center)
+        }
+    }
+
+    private var leftStatus: some View {
         HStack(spacing: 0) {
             Group {
                 if model.bellyUp && !model.inCall { CatBelly(size: 26 * model.catGrowth) }
                 else { MayCat(mood: model.catMood, size: 24 * model.catGrowth) }
             }
-                .frame(width: 44, height: 30, alignment: .center)
+                .frame(width: 30, height: 30, alignment: .center)
                 .contentShape(Rectangle())
                 // pointer on her → she rolls over for a belly rub (only her own box: a wider
                 // invisible hover area sat over the first tab icon and took its clicks)
                 .onHover { over in if model.bellyUp != over { model.bellyUp = over } }
                 .onTapGesture { model.bellyUp = false; model.moodFor(.happy, seconds: 2.5) }   // a pat on the head
-                .padding(.trailing, 2)
+                .padding(.trailing, 4)
                 .help(model.catTooltip)
             Text(VN.time.string(from: model.now))
                 .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).monospacedDigit()
@@ -72,7 +90,7 @@ struct ExpandedView: View {
                         .lineLimit(1).fixedSize()   // never broken into "1 / 0…"
                 }
                 .fixedSize()
-                .padding(.leading, 10)
+                .padding(.leading, 9)
             }
             if let h = model.headsets.first {
                 HStack(spacing: 4) {
@@ -82,10 +100,13 @@ struct ExpandedView: View {
                 }
                 .fixedSize()
                 .foregroundStyle(Color.white.opacity(0.8))
-                .padding(.leading, 10)
+                .padding(.leading, 9)
                 .help(model.headsets.map { "\($0.name): \($0.percent)%" }.joined(separator: "\n"))
             }
-            Spacer(minLength: model.hasNotch ? model.notchSize.width + 16 : 12)
+        }
+    }
+
+    private var rightButtons: some View {
             HStack(spacing: 2) {
                 quick(model.pinned ? "pin.fill" : "pin", on: model.pinned, tint: Theme.timer,
                       help: model.pinned ? "Đang giữ im · bấm để thả" : "Giữ im Dynamic: bảng không tự đóng khi chuột rời đi") { model.pinned.toggle() }
@@ -100,7 +121,6 @@ struct ExpandedView: View {
                 }
                 quick("lock.fill", help: "Khoá máy") { model.expanded = false; SystemInfo.lock() }
             }
-        }
     }
 
     private func quick(_ symbol: String, on: Bool = false, tint: Color = .white, help: String, action: @escaping () -> Void) -> some View {
@@ -116,7 +136,7 @@ struct ExpandedView: View {
     // ── Tab icons: each in its colour, the open one bright on a tint of it ──
     private var sidebar: some View {
         VStack(spacing: 1) {
-            ForEach(IslandTab.allCases) { tab in
+            ForEach(IslandTab.visible) { tab in
                 SideTabButton(tab: tab, on: model.tab == tab) {
                     withAnimation(.easeOut(duration: 0.18)) { model.tab = tab }
                 }
@@ -145,7 +165,7 @@ struct SideTabButton: View {
             .foregroundStyle(tab.tint.opacity(on || hover ? 1 : 0.63))
             .opacity(on || hover ? 1 : 0.8)
             .scaleEffect(hover && !on ? 1.12 : 1)
-            .frame(width: 32, height: 26)
+            .frame(width: 32, height: 24)
             // the tab's own colour (pink for Nhạc, green for Trồng cây…), lighter than the open tab's,
             // with a soft glow of the same colour
             .background(RoundedRectangle(cornerRadius: 12)

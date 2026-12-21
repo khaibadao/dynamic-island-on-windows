@@ -59,7 +59,6 @@ struct IslandView: View {
 
     private var size: CGSize {
         if model.expanded { return model.expandedSize }
-        if model.alert != nil { return CGSize(width: model.collapsedWidth, height: model.pillHeight + 64) }
         return CGSize(width: model.collapsedWidth, height: model.pillHeight)
     }
     /// Loang màu: Đầy đủ (notes drift), Nhẹ (still), Tắt (plain black).
@@ -74,12 +73,12 @@ struct IslandView: View {
     }
     /// Not boxy: the closed pill's ends are fully round (half its height), like a capsule
     /// hanging from the top edge.
-    private var radius: CGFloat { model.expanded ? 23 : model.alert != nil ? 22 : model.pillHeight / 2 }
+    private var radius: CGFloat { model.expanded ? 23 : model.pillHeight / 2 }
     /// The curved shoulders where it meets the screen's top edge (none round the bare notch,
     /// which keeps exactly the notch's own shape).
     private var shoulder: CGFloat {
         if model.expanded { return 10 }
-        let grown: Bool = model.collapsedWidth > model.notchSize.width + 1 || model.alert != nil
+        let grown: Bool = model.collapsedWidth > model.notchSize.width + 1
         return grown ? 10 : 0
     }
 
@@ -92,6 +91,14 @@ struct IslandView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            ZStack(alignment: .top) {
+                // the message: a dot slips out of the notch, drops a little, then spreads
+                if !model.expanded, let a = model.alert {
+                    AlertBubble(alert: a)
+                        .padding(.top, model.alertOpen ? model.pillHeight + 6 : model.pillHeight - 8)
+                        .transition(.asymmetric(insertion: .scale(scale: 0.2, anchor: .top).combined(with: .opacity),
+                                                removal: .scale(scale: 0.2, anchor: .top).combined(with: .opacity)))
+                }
             ZStack(alignment: .top) {
                 if model.expanded {
                     AmbientBackdrop(palette: ambientPalette, moving: ambientMoving)
@@ -108,6 +115,7 @@ struct IslandView: View {
             .animation(.spring(response: 0.4, dampingFraction: 0.82), value: model.expanded)
             .animation(.spring(response: 0.4, dampingFraction: 0.82), value: model.alert)
             .animation(.spring(response: 0.4, dampingFraction: 0.82), value: model.collapsedWidth)
+            }
             Spacer(minLength: 0)
         }
         .frame(width: NotchController.windowSize.width, height: NotchController.windowSize.height, alignment: .top)
@@ -117,36 +125,70 @@ struct IslandView: View {
         if model.expanded {
             ExpandedView()
                 .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
-        } else if let a = model.alert {
-            VStack(spacing: 0) {
-                CollapsedView().frame(height: model.pillHeight)
-                // Clearer: a bigger icon on its colour, a bigger title, two lines of detail
-                HStack(spacing: 12) {
-                    Group {
-                        if let k = a.tree {
-                            TreeView(kind: k, dead: a.treeDead, animated: false, size: 32)
-                                .frame(width: 40, height: 40).background(Circle().fill(a.treeDead ? Theme.rgb(0x3A, 0x2E, 0x26) : Theme.rgb(0x1F, 0x3A, 0x2A)))
-                                .clipShape(Circle())
-                        } else {
-                            Image(systemName: a.symbol).font(.system(size: 18, weight: .semibold)).foregroundStyle(a.tint)
-                                .frame(width: 40, height: 40).background(Circle().fill(a.tint.opacity(0.22)))
-                        }
-                    }
-                    .overlay(Circle().stroke(a.tint.opacity(a.urgent ? 0.9 : 0), lineWidth: 2).padding(-3))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(a.title).font(Theme.font(15, .semibold)).foregroundStyle(a.urgent ? a.tint : .white).lineLimit(1)
-                        Text(a.subtitle).font(Theme.font(12.5)).foregroundStyle(Color.white.opacity(0.78)).lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 18)
-                .padding(.top, 6)
-            }
-            .transition(.opacity)
         } else {
             CollapsedView()
         }
+    }
+}
+
+/// A message: drops out of the notch as a dot, spreads to both sides, shows its text; follows
+/// two fingers to the right to be put away; a click opens where it belongs.
+struct AlertBubble: View {
+    @EnvironmentObject var model: IslandModel
+    let alert: IslandAlert
+
+    private var open: Bool { model.alertOpen }
+    private var width: CGFloat { open ? model.alertBubbleWidth : IslandModel.alertDot }
+    private var height: CGFloat {
+        // the bubble lets go a little as the message is pushed away
+        let give: CGFloat = min(12, model.alertDrag * 0.07)
+        return open ? IslandModel.alertBubbleHeight - give : IslandModel.alertDot
+    }
+    private var fade: Double { max(0, 1 - Double(model.alertDrag) / 260) }
+    private var shrink: CGFloat { 1 - min(0.08, model.alertDrag / 2400) }
+
+    var body: some View {
+        let a = alert
+        ZStack(alignment: .center) {
+            RoundedRectangle(cornerRadius: open ? 24 : IslandModel.alertDot / 2, style: .continuous)
+                .fill(Color.black)
+            HStack(spacing: 12) {
+                Group {
+                    if let icon = a.appIcon {
+                        Image(nsImage: icon).resizable().interpolation(.high).frame(width: 34, height: 34)
+                            .frame(width: 40, height: 40)
+                    } else if let k = a.tree {
+                        TreeView(kind: k, dead: a.treeDead, animated: false, size: 32)
+                            .frame(width: 40, height: 40).background(Circle().fill(a.treeDead ? Theme.rgb(0x3A, 0x2E, 0x26) : Theme.rgb(0x1F, 0x3A, 0x2A)))
+                            .clipShape(Circle())
+                    } else {
+                        Image(systemName: a.symbol).font(.system(size: 18, weight: .semibold)).foregroundStyle(a.tint)
+                            .frame(width: 40, height: 40).background(Circle().fill(a.tint.opacity(0.22)))
+                    }
+                }
+                .overlay(Circle().stroke(a.tint.opacity(a.urgent ? 0.9 : 0), lineWidth: 2).padding(-3))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(a.title).font(Theme.font(15, .semibold)).foregroundStyle(a.urgent ? a.tint : .white).lineLimit(1)
+                    if !a.subtitle.isEmpty {
+                        Text(a.subtitle).font(Theme.font(12.5)).foregroundStyle(Color.white.opacity(0.78)).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14)
+            .frame(width: model.alertBubbleWidth, height: IslandModel.alertBubbleHeight, alignment: .leading)
+            // follows the fingers to the right, fading and shrinking a touch
+            .offset(x: model.alertDrag)
+            .scaleEffect(shrink, anchor: .leading)
+            .opacity(open ? fade : 0)
+            .animation(.easeOut(duration: open ? 0.22 : 0.1).delay(open ? 0.1 : 0), value: open)
+        }
+        .frame(width: width, height: height, alignment: .center)
+        .clipShape(RoundedRectangle(cornerRadius: open ? 24 : IslandModel.alertDot / 2, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: open ? 24 : IslandModel.alertDot / 2, style: .continuous)
+            .strokeBorder(alert.tint.opacity(open ? 0.18 : 0), lineWidth: 1))
+        .contentShape(Rectangle())
+        .onTapGesture { model.tapAlert() }
     }
 }
 

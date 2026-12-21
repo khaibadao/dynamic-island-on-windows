@@ -259,8 +259,45 @@ public partial class NotchWindow : Window
     }
 
     /// <summary>The window has a fixed size (no jumps while opening), centred at the top.</summary>
+    // ── Cỡ tai thỏ: one scale for the notch, the pill and the panel ──
+    private const double BaseWidth = 1000, BaseHeight = 380;
+
+    /// <summary>
+    /// How much bigger than designed. Tự động goes by the main screen's width in Windows' own
+    /// units (already after its display scale): a 1920-wide screen at 100% got a notch that
+    /// looked tiny, a 1366 laptop or a 1920 screen at 125% look right at 1.
+    /// </summary>
+    public static double SizeScale
+    {
+        get
+        {
+            switch (AppSettings.Current.NotchSize)
+            {
+                case "small":  return 0.9;
+                case "normal": return 1.0;
+                case "large":  return 1.15;
+                case "xlarge": return 1.3;
+            }
+            double w = SystemParameters.PrimaryScreenWidth;
+            return w >= 2400 ? 1.3 : w >= 1850 ? 1.15 : 1.0;
+        }
+    }
+
+    /// <summary>Applies the size (the tray menu calls it when Cỡ tai thỏ changes).</summary>
+    public void ReapplySize() => Recenter();
+
+    private void ApplySize()
+    {
+        double s = SizeScale;
+        if (SizeRoot.LayoutTransform is ScaleTransform t && Math.Abs(t.ScaleX - s) < 0.001) return;
+        SizeRoot.LayoutTransform = s == 1.0 ? Transform.Identity : new ScaleTransform(s, s);
+        Width  = BaseWidth * s;
+        Height = BaseHeight * s;
+    }
+
     private void Recenter()
     {
+        ApplySize();
         Left = (SystemParameters.PrimaryScreenWidth - Width) / 2;
         Top  = 0;
         NativeInterop.PlaceTopCenter(this, 0);   // exact, in real pixels (any display scale)
@@ -763,13 +800,6 @@ public partial class NotchWindow : Window
         }
         if (msg != WM_MOUSEHWHEEL || !_expanded) return IntPtr.Zero;
         int delta = (short)((wParam.ToInt64() >> 16) & 0xFFFF);
-        // The image row scrolls sideways itself.
-        if (ImagesTab.IsVisible && NativeInterop.IsCursorOver(ClipImageScroll))
-        {
-            ClipImageScroll.ScrollToHorizontalOffset(ClipImageScroll.HorizontalOffset + delta / 2.0);
-            handled = true;
-            return IntPtr.Zero;
-        }
         if ((DateTime.UtcNow - _lastSwipe).TotalMilliseconds < 450) { handled = true; return IntPtr.Zero; }
         _sideways += delta;
         if (Math.Abs(_sideways) >= 120)
@@ -3810,7 +3840,7 @@ public partial class NotchWindow : Window
         var newest = images.OrderByDescending(i => i.Time).FirstOrDefault();
         int pinned = images.Count(i => i.Pinned);
 
-        ImgCount.Text = images.Count == 0 ? "" : $"{images.Count} ảnh" + (pinned > 0 ? $" · {pinned} đã ghim" : "") + " · lăn chuột hoặc kéo thanh bên dưới để xem hết";
+        ImgCount.Text = images.Count == 0 ? "" : $"{images.Count} ảnh" + (pinned > 0 ? $" · {pinned} đã ghim" : "") + (images.Count > 6 ? " · lăn chuột để xem hết" : "");
         ImgClearBtn.Visibility = images.Any(i => !i.Pinned) ? Visibility.Visible : Visibility.Collapsed;
         ImgEmpty.Visibility = images.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         ClipImageScroll.Visibility = images.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -3985,7 +4015,7 @@ public partial class NotchWindow : Window
         var accent = Frozen(_hasColour ? _accent : Colors.White);
         var tile = new Border
         {
-            Child = box, CornerRadius = new CornerRadius(11), Margin = new Thickness(0, 0, 8, 0),
+            Child = box, CornerRadius = new CornerRadius(11), Margin = new Thickness(0, 0, 8, 8),
             BorderThickness = new Thickness(1.5), BorderBrush = newest ? accent : rest, Cursor = Cursors.Hand
         };
 
@@ -4051,7 +4081,7 @@ public partial class NotchWindow : Window
         toast.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(120)));
         RebuildClipboard();
         ClipTextScroll.ScrollToTop();
-        ClipImageScroll.ScrollToLeftEnd();
+        ClipImageScroll.ScrollToTop();
         _clipToastTimer.Stop();
         _clipToastTimer.Tick -= ClipToastDone;
         _clipToastTimer.Tick += ClipToastDone;
@@ -4075,8 +4105,9 @@ public partial class NotchWindow : Window
 
     private void ScrollImages(int dir)
     {
-        double target = Math.Clamp(ClipImageScroll.HorizontalOffset + dir * 316, 0, ClipImageScroll.ScrollableWidth);
-        ClipImageScroll.ScrollToHorizontalOffset(target);
+        // one row of tiles (94 + 8) at a time
+        double target = Math.Clamp(ClipImageScroll.VerticalOffset + dir * 102, 0, ClipImageScroll.ScrollableHeight);
+        ClipImageScroll.ScrollToVerticalOffset(target);
     }
 
     // Search box

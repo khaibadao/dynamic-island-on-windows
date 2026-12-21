@@ -88,6 +88,9 @@ final class NotchController {
         // Two-finger sideways swipe on the open panel → previous / next tab, one per gesture
         // (Windows: WM_MOUSEHWHEEL). A row that scrolls sideways itself keeps its scroll.
         NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] e in
+            if let self, !self.model.expanded, self.hoverAlert, self.model.alert != nil, e.window === self.panel {
+                return self.swipeOnAlert(e)
+            }
             guard let self, self.model.expanded, e.window === self.panel, !self.model.sidewaysScrollHere else { return e }
             if e.phase == .began || e.phase == .mayBegin { self.sideways = 0 }
             guard abs(e.scrollingDeltaX) > abs(e.scrollingDeltaY) * 1.5 else { return e }
@@ -130,6 +133,47 @@ final class NotchController {
     private var sideways: CGFloat = 0
     private var lastSwipe = Date.distantPast
 
+    /// The pointer is on a message while the island is closed.
+    private var hoverAlert = false
+    private func setHoverAlert(_ on: Bool) {
+        if on == hoverAlert { return }
+        hoverAlert = on
+        model.holdAlert(on)
+        // Closed, clicks and scrolls normally go through; over a message the panel takes them
+        if !model.expanded { panel.ignoresMouseEvents = !on }
+        // pointer left mid-swipe: settle where it is
+        if !on, model.alertDrag > 0, model.alert != nil { model.endAlertDrag(flick: false) }
+    }
+
+    /// Two fingers over a closed message: it follows them to the right; lifted far enough, it goes.
+    private func swipeOnAlert(_ e: NSEvent) -> NSEvent? {
+        // momentum after the fingers lift is ignored (the lift already decided)
+        if e.momentumPhase != [] { return nil }
+        // with natural scrolling the delta already follows the fingers
+        let dx: CGFloat = e.isDirectionInvertedFromDevice ? e.scrollingDeltaX : -e.scrollingDeltaX
+        if !e.hasPreciseScrollingDeltas {
+            // a mouse with a sideways wheel: one notch to the right is enough
+            if dx > 0 && abs(e.scrollingDeltaX) > abs(e.scrollingDeltaY) { model.swipeAlertAway() }
+            return nil
+        }
+        switch e.phase {
+        case .began, .mayBegin:
+            lastDX = 0
+        case .changed:
+            if abs(e.scrollingDeltaX) > abs(e.scrollingDeltaY) || model.alertDrag > 0 {
+                model.dragAlert(by: dx)
+                lastDX = dx
+            }
+        case .ended, .cancelled:
+            model.endAlertDrag(flick: lastDX > 10)
+            lastDX = 0
+        default:
+            break
+        }
+        return nil
+    }
+    private var lastDX: CGFloat = 0
+
     /// The screen with a notch (built-in display), else the main one.
     private var screen: NSScreen {
         NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main ?? NSScreen.screens[0]
@@ -165,17 +209,26 @@ final class NotchController {
             let h = model.pillHeight + 6
             let overPill = abs(p.x - cx) <= w / 2 && p.y >= top - h && p.y <= top + 1
             let atEdge = abs(p.x - cx) <= w / 2 && p.y >= top - 3
-            if atEdge { setFaded(false); model.expanded = true; leftAt = nil; return }
-            setFaded(overPill)
+            if atEdge { setHoverAlert(false); setFaded(false); model.expanded = true; leftAt = nil; return }
+            // Over a message: it stays clear (no fade), waits, and takes swipes and clicks
+            let ah: CGFloat = model.pillHeight + 6 + IslandModel.alertBubbleHeight + 4
+            let aw: CGFloat = max(w, model.alertBubbleWidth + 8)
+            let overAlert = model.alert != nil && abs(p.x - cx) <= aw / 2 && p.y >= top - ah && p.y <= top + 1
+            setHoverAlert(overAlert)
+            setFaded(overPill && !overAlert)
             return
         }
+        setHoverAlert(false)
 
         // Open: stays while the pointer is over it, pinned, or something is being typed
         let size = model.expandedSize
         let over = abs(p.x - cx) <= size.width / 2 + 12 && p.y >= top - size.height - 12 && p.y <= top + 1
-        if over || model.pinned || model.typing { leftAt = nil; return }
+        // a copied text or picture being dragged out keeps it open until it's dropped
+        if model.draggingOut && NSEvent.pressedMouseButtons & 1 == 0 { model.draggingOut = false }
+        if over || model.pinned || model.typing || model.draggingOut { leftAt = nil; return }
         if leftAt == nil { leftAt = Date() }
-        if let t = leftAt, Date().timeIntervalSince(t) > 0.35 {
+        // like Windows (250 ms): gone soon after the pointer leaves
+        if let t = leftAt, Date().timeIntervalSince(t) > 0.2 {
             model.expanded = false
             leftAt = nil
         }

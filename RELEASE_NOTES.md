@@ -1,5 +1,9 @@
 Bản chỉnh sửa từ [sadeeshasathsara/dynamic-island-on-windows](https://github.com/sadeeshasathsara/dynamic-island-on-windows) (MIT).
 
+### Thử nghiệm trong v2.10.0-beta.2
+- **Cỡ tai thỏ**: mục mới trong menu khay. **Tự động** (mặc định) chọn cỡ theo màn hình: màn 1920 để tỉ lệ 100% to thêm 15%, màn 2K trở lên to thêm 30%, laptop giữ nguyên. Hoặc chọn tay Nhỏ / Vừa / Lớn / Rất lớn. Viên, tai thỏ và bảng mở to cùng tỉ lệ
+- **Copy · Hình ảnh xếp thành lưới** 3 cột, lăn chuột để xem thêm (thay cho một hàng ngang); hai nút mũi tên giờ cuộn lên / xuống
+
 ### Thử nghiệm trong v2.10.0-beta.1: tai thỏ kiểu iPhone
 - **Viên đen lơ lửng**: tai thỏ thành một viên bo tròn đen tuyền, cách mép trên một chút, không viền, giống Dynamic Island trên iPhone
 - **Không còn đồng hồ** lúc nghỉ: không có gì thì chỉ là viên nhỏ. Đang trồng cây hoặc hẹn giờ thì vẫn đếm ngược (xanh lá / cam)

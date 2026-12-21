@@ -82,6 +82,10 @@ struct AppSettings: Codable {
     var autoStartConfigured = false
     var hideFromScreenShare = false
 
+    // Thông báo: other apps' banners shown on the island instead (Accessibility)
+    var mirrorBanners = true
+    var mutedApps: [String] = []
+
     init() {}
 
     // Every field is optional in the file, so a file from an older version still opens.
@@ -112,6 +116,7 @@ struct AppSettings: Codable {
         netEaseLyrics = v(.netEaseLyrics, d.netEaseLyrics); respectReduceMotion = v(.respectReduceMotion, d.respectReduceMotion)
         betaChannel = v(.betaChannel, d.betaChannel); lightDuringCalls = v(.lightDuringCalls, d.lightDuringCalls)
         autoStartConfigured = v(.autoStartConfigured, d.autoStartConfigured); hideFromScreenShare = v(.hideFromScreenShare, d.hideFromScreenShare)
+        mirrorBanners = v(.mirrorBanners, d.mirrorBanners); mutedApps = v(.mutedApps, d.mutedApps)
     }
 }
 

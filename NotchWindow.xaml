@@ -324,8 +324,9 @@
         </Style>
     </Window.Resources>
 
-    <!-- Side and bottom margin leaves room for the glow -->
-    <Grid Margin="24,0,24,24">
+    <!-- Side and bottom margin leaves room for the glow. SizeRoot is scaled as a whole
+         (Cỡ tai thỏ in the tray menu, or by the screen's size when set to Tự động). -->
+    <Grid x:Name="SizeRoot" Margin="24,0,24,24">
 
         <!-- Mây peeks out from behind the right end of the notch (drawn first, so the notch covers part of her) -->
         <ui:MayPeek x:Name="CatRest" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,10,0,0" IsHitTestVisible="False">
@@ -1033,22 +1034,19 @@
                                     <TextBlock x:Name="ImgToast" Foreground="#34C759" FontSize="12" FontWeight="SemiBold"
                                                FontFamily="Segoe UI" VerticalAlignment="Center" Margin="0,0,10,0" Opacity="0"/>
                                     <Button Style="{StaticResource QuickButton}" Width="26" Height="24" FontSize="10.5"
-                                            Content="&#xE76B;" Click="ClipImagesLeft_Click" ToolTip="Ảnh mới hơn"/>
+                                            Content="&#xE70E;" Click="ClipImagesLeft_Click" ToolTip="Lên (ảnh mới hơn)"/>
                                     <Button Style="{StaticResource QuickButton}" Width="26" Height="24" FontSize="10.5" Margin="2,0,8,0"
-                                            Content="&#xE76C;" Click="ClipImagesRight_Click" ToolTip="Ảnh cũ hơn"/>
+                                            Content="&#xE70D;" Click="ClipImagesRight_Click" ToolTip="Xuống (ảnh cũ hơn)"/>
                                     <Button x:Name="ImgClearBtn" Content="Xoá ảnh chưa ghim" Style="{StaticResource ActionButton}"
                                             Background="#22FFFFFF" Foreground="#EEFFFFFF" Padding="10,3" FontSize="11.5"
                                             Click="ImgClear_Click"/>
                                 </StackPanel>
                             </Grid>
                             <Grid Grid.Row="1">
-                                <ScrollViewer x:Name="ClipImageScroll" HorizontalScrollBarVisibility="Visible"
-                                              VerticalScrollBarVisibility="Disabled" Focusable="False"
-                                              PreviewMouseWheel="SidewaysWheel">
-                                    <ScrollViewer.Resources>
-                                        <Style TargetType="ScrollBar" BasedOn="{StaticResource ThinHScroll}"/>
-                                    </ScrollViewer.Resources>
-                                    <StackPanel x:Name="ClipImageList" Orientation="Horizontal" Margin="0,0,0,6"/>
+                                <!-- Rows and columns: three across, two rows in view, the wheel scrolls down -->
+                                <ScrollViewer x:Name="ClipImageScroll" HorizontalScrollBarVisibility="Disabled"
+                                              VerticalScrollBarVisibility="Hidden" Focusable="False" MaxHeight="206">
+                                    <WrapPanel x:Name="ClipImageList" Orientation="Horizontal" Width="474" HorizontalAlignment="Left"/>
                                 </ScrollViewer>
                                 <TextBlock x:Name="ImgEmpty" Foreground="#99FFFFFF" FontSize="12.5" FontFamily="Segoe UI"
                                            HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"

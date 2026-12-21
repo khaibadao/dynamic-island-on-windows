@@ -15,6 +15,26 @@ final class FocusWidget {
     final class WidgetState: ObservableObject {
         @Published var nudge: String?
         @Published var hover = false
+        @Published var dragging = false
+    }
+
+    // ── Dragging it (SwiftUI keeps the mouse, so isMovableByWindowBackground alone never moved it) ──
+    private var dragFrom: (mouse: CGPoint, origin: CGPoint)?
+    private var hoverTimer: Timer?
+    func dragMoved() {
+        let m = NSEvent.mouseLocation
+        guard let from = dragFrom else {
+            dragFrom = (m, panel.frame.origin)
+            state.dragging = true
+            return
+        }
+        panel.setFrameOrigin(CGPoint(x: from.origin.x + m.x - from.mouse.x, y: from.origin.y + m.y - from.mouse.y))
+    }
+    func dragEnded() {
+        dragFrom = nil
+        state.dragging = false
+        let o = panel.frame.origin
+        Store.shared.change { $0.focusWidgetX = o.x; $0.focusWidgetY = o.y }
     }
 
     init(model: IslandModel) {
@@ -43,11 +63,20 @@ final class FocusWidget {
         if !model.focus.running { hiddenUntilDone = false }
         let show = model.focus.running && !hiddenUntilDone
         if show && !panel.isVisible {
+            // the app is almost never in front, where SwiftUI's hover doesn't fire: watch the pointer
+            hoverTimer?.invalidate()
+            hoverTimer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self] _ in
+                guard let self else { return }
+                let over = self.panel.frame.insetBy(dx: 8, dy: 8).contains(NSEvent.mouseLocation)
+                if over != self.state.hover { self.state.hover = over }
+            }
             place()
             panel.alphaValue = 0
             panel.orderFrontRegardless()
             NSAnimationContext.runAnimationGroup { $0.duration = 0.25; panel.animator().alphaValue = 1 }
         } else if !show && panel.isVisible {
+            hoverTimer?.invalidate(); hoverTimer = nil
+            state.hover = false
             panel.orderOut(nil)
         }
     }
@@ -109,9 +138,13 @@ private struct FocusCard: View {
         .background(RoundedRectangle(cornerRadius: 16).fill(Color(hex: "#EE1C1C1F")))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(state.nudge != nil ? Color(hex: "#CCFF9F0A") : Color(hex: "#7734C759"), lineWidth: 1))
         .shadow(color: Theme.focus.opacity(0.25), radius: 7)
-        .opacity(state.hover ? 0.35 : 1)
+        // pointer on it: almost gone, so what's under it can be read (clear again while dragging)
+        .opacity(state.dragging ? 0.9 : state.hover ? 0.12 : 1)
         .animation(.easeOut(duration: 0.18), value: state.hover)
-        .onHover { state.hover = $0 }
+        .animation(.easeOut(duration: 0.12), value: state.dragging)
+        .gesture(DragGesture(minimumDistance: 2)
+            .onChanged { _ in widget.dragMoved() }
+            .onEnded { _ in widget.dragEnded() })
         .padding(8)
         .help("Kéo để di chuyển · chuột phải để xem thêm")
         .contextMenu {

@@ -538,6 +538,11 @@ public partial class App : Application
             if (obj is MenuItem { Tag: "banners" } banners) banners.IsChecked = ToastSuppressor.Enabled;
             if (obj is MenuItem { Tag: "maywalk" } walk2) walk2.IsEnabled = AppSettings.Current.ShowCat;
             if (obj is MenuItem { Tag: "fullscreen" } fs) fs.IsChecked = AppSettings.Current.HideInFullscreen;
+            if (obj is MenuItem { Tag: "notchsize" } size)
+            {
+                foreach (var sub in size.Items)
+                    if (sub is MenuItem { Tag: string v } choice) choice.IsChecked = AppSettings.Current.NotchSize == v;
+            }
             if (obj is MenuItem { Tag: "ambient" } amb)
             {
                 string? why = _notch?.AmbientReason;
@@ -585,6 +590,16 @@ public partial class App : Application
         AppSettings.Current.ShowCat = !AppSettings.Current.ShowCat;
         AppSettings.Current.Save();
         _notch?.ApplyCatVisibility();
+        UpdateNotchMenu();
+    }
+
+    /// <summary>Cỡ tai thỏ: auto / small / normal / large / xlarge.</summary>
+    private void NotchSize_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem { Tag: string size }) return;
+        AppSettings.Current.NotchSize = size;
+        AppSettings.Current.Save();
+        _notch?.ReapplySize();
         UpdateNotchMenu();
     }
 

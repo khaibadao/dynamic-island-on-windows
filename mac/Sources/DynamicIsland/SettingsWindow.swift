@@ -35,6 +35,9 @@ struct SettingsView: View {
                     .padding(.top, 6)
 
                 header("Trên máy bạn")
+                toggle("Thông báo các app lên tai thỏ",
+                       "Như bản Windows: thông báo của Messenger, Zalo, Mail… hiện trên tai thỏ thay cho banner góc phải của macOS (banner được đóng ngay để không bị trùng). Cần quyền Trợ năng (Accessibility). Nội dung chỉ giữ trong bộ nhớ, tắt app là mất, không gửi đi. App bị tắt tiếng trong tab Thông báo thì để macOS hiện như cũ.",
+                       \.mirrorBanners)
                 toggle("Đọc tên cửa sổ đang mở",
                        "Để Deep focus nhận ra YouTube, Facebook… khi đang trồng cây (tên app đang mở và tên tab trình duyệt). Chỉ xem, không lưu, không gửi đi. Lần đầu macOS sẽ hỏi quyền điều khiển trình duyệt.",
                        \.readWindowTitles)

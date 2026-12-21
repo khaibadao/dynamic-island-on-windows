@@ -11,7 +11,7 @@ extension IslandModel {
 
     /// Two-finger sideways swipe on the open panel: previous / next tab, one per gesture.
     func stepTab(_ by: Int) {
-        let all = IslandTab.allCases
+        let all = IslandTab.visible
         guard let i = all.firstIndex(of: tab) else { return }
         let j = (i + by + all.count) % all.count
         withAnimation(.easeInOut(duration: 0.2)) { tab = all[j] }

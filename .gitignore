@@ -27,3 +27,5 @@ release/
 *.exe
 *.pdb
 *.zip
+mac/.build/
+mac/build/

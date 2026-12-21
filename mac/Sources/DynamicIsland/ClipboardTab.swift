@@ -113,7 +113,7 @@ struct ClipboardTab: View {
         let pinned = imgs.filter(\.pinned).count
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 2) {
-                Text(imgs.isEmpty ? "" : "\(imgs.count) ảnh" + (pinned > 0 ? " · \(pinned) đã ghim" : "") + " · cuộn ngang để xem hết")
+                Text(imgs.isEmpty ? "" : "\(imgs.count) ảnh" + (pinned > 0 ? " · \(pinned) đã ghim" : "") + (imgs.count > 6 ? " · cuộn để xem hết" : ""))
                     .font(.system(size: 12)).foregroundStyle(Color.w(0x99)).lineLimit(1)
                 Spacer()
                 if let toast { Text(toast.0).font(.system(size: 12, weight: .semibold)).foregroundStyle(toast.1 ? Theme.focus : Color(hex: "#FF453A")).padding(.trailing, 10) }
@@ -127,8 +127,10 @@ struct ClipboardTab: View {
                     .font(.system(size: 12.5)).foregroundStyle(Color.w(0x99)).multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity).padding(.vertical, 24)
             } else {
-                ScrollView(.horizontal, showsIndicators: true) {
-                    HStack(spacing: 8) {
+                // rows and columns: three across, scrolling down
+                let rows: Int = (imgs.count + 2) / 3
+                ScrollView(.vertical, showsIndicators: rows > 2) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                         ForEach(imgs) { item in
                             ImageTile(item: item, image: clips.image(item), newest: item.id == newest?.id, copied: item.id == justCopied,
                                       accent: accent, label: (item.source.map { "\($0) · " } ?? "") + Timetable.ago(item.time, now: model.now),
@@ -136,10 +138,9 @@ struct ClipboardTab: View {
                                       dragFile: { clips.dragFile(item) })
                         }
                     }
-                    .padding(.bottom, 6)
+                    .padding(.horizontal, 1).padding(.vertical, 1)
                 }
-                .onHover { model.sidewaysScrollHere = $0 }   // the row scrolls sideways itself: no tab swipe here
-                .onDisappear { model.sidewaysScrollHere = false }
+                .frame(height: CGFloat(min(rows, 2)) * ImageTile.height + CGFloat(min(rows, 2) - 1) * 8 + 4)
             }
         }
     }
@@ -169,6 +170,7 @@ private struct ClipButtons: View {
 }
 
 private struct TextRow: View {
+    @EnvironmentObject var model: IslandModel
     let item: ClipItem, newest: Bool, copied: Bool, accent: Color, meta: String
     let copy: () -> Void, pin: () -> Void, delete: () -> Void
     @State private var hover = false
@@ -194,11 +196,13 @@ private struct TextRow: View {
         .onHover { hover = $0 }
         .tap(copy)
         .help(full.count > 800 ? String(full.prefix(800)) + "…" : full)
-        .onDrag { NSItemProvider(object: full as NSString) }
+        .onDrag { model.draggingOut = true; return NSItemProvider(object: full as NSString) }
     }
 }
 
 private struct ImageTile: View {
+    static let height: CGFloat = 112
+    @EnvironmentObject var model: IslandModel
     let item: ClipItem, image: NSImage?, newest: Bool, copied: Bool, accent: Color, label: String
     let copy: () -> Void, pin: () -> Void, delete: () -> Void, dragFile: () -> URL?
     @State private var hover = false
@@ -207,7 +211,7 @@ private struct ImageTile: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             Rectangle().fill(Theme.rgb(0x1C, 0x1C, 0x1E))
-            if let image { Image(nsImage: image).resizable().scaledToFill().frame(width: 150, height: 94).clipped() }
+            if let image { Color.clear.overlay(Image(nsImage: image).resizable().scaledToFill()).clipped() }
             VStack { Spacer()
                 Text(label).font(.system(size: 11)).foregroundStyle(Color.w(0xDD)).lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -228,7 +232,7 @@ private struct ImageTile: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .opacity(hover ? 1 : 0)
         }
-        .frame(width: 150, height: 94)
+        .frame(maxWidth: .infinity).frame(height: Self.height)
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 11).stroke(newest || hover ? accent : Color.w(0x26), lineWidth: 1.5))
         .onHover { h in hover = h; if h { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { if hover { showBig = true } } } else { showBig = false } }
@@ -243,6 +247,7 @@ private struct ImageTile: View {
             .padding(4)
         }
         .onDrag {
+            model.draggingOut = true   // the panel waits for the drop
             if let url = dragFile() { return NSItemProvider(contentsOf: url) ?? NSItemProvider() }
             if let image { return NSItemProvider(object: image) }
             return NSItemProvider()

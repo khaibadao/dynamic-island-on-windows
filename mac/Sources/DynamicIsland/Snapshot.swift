@@ -56,6 +56,33 @@ enum Snapshot {
         a3.alert = IslandAlert(title: "Còn 5 phút · Anh đào sắp lớn", subtitle: "Cố thêm chút nữa, đừng bỏ cuộc nhé", symbol: "leaf.fill",
                                tint: Theme.focus, tab: .focus, tree: .Cherry)
         add(("2c-thong-bao-cay", a3))
+        // just dropped out of the notch: still the dot
+        let dot = model(); playing(dot)
+        dot.alert = IslandAlert(title: "Lan", subtitle: "tối nay đi ăn không?", symbol: "bell.fill", tint: Theme.notifications, app: "Messenger")
+        dot.alertOpen = false
+        add(("2e-giot", dot))
+        // another app's notification read off the macOS banner
+        let mirrored = model(); playing(mirrored)
+        mirrored.alert = IslandAlert(title: "Lan", subtitle: "tối nay đi ăn không? 7h nha", symbol: "bell.fill",
+                                     tint: Theme.notifications, tab: .notifications, app: "Messenger")
+        add(("2f-thong-bao-app", mirrored))
+        // the Thông báo tab
+        let nt = model(); playing(nt); nt.expanded = true; nt.tab = .notifications
+        let t0 = nt.now
+        nt.notifications.sample([
+            MirroredNote(app: "Messenger", title: "Lan", body: "tối nay đi ăn không? 7h nha", time: t0.addingTimeInterval(-120)),
+            MirroredNote(app: "Mail", title: "FPT University", body: "Thông báo lịch thi cuối kỳ Fall 2025", time: t0.addingTimeInterval(-1500)),
+            MirroredNote(app: "Zalo", title: "Nhóm SWP391", body: "Minh: mai họp lúc 9h nhé mọi người", time: t0.addingTimeInterval(-3600)),
+        ])
+        add(("7-tab-thong-bao", nt))
+        // being swiped right: a little way, then past the point where it goes
+        for (name, drag) in [("2d-vuot-phai-a", CGFloat(50)), ("2d-vuot-phai-b", CGFloat(150))] {
+            let s = model(); playing(s)
+            s.alert = IslandAlert(title: "Nộp lab 3 OSG202 · còn 6 giờ", subtitle: "23:00 · 12/12 · mở để xem", symbol: "calendar.badge.exclamationmark",
+                                  tint: Color(hex: "#FF9F0A"), tab: .deadlines)
+            s.alertDrag = drag
+            add((name, s))
+        }
 
         // the open music tab at three moments, to see the notes, glows and Mây move
         for (i, t) in [0.0, 4.0, 8.0].enumerated() {
@@ -227,11 +254,17 @@ enum Snapshot {
     /// With a graphics chip, SwiftUI draws it itself; on Macs without one (GitHub's Intel
     /// machines) the view is put in an off-screen window and AppKit draws it instead.
     static func draw<V: View>(_ view: V) -> Data? {
+        // DI_SNAPSHOT_WINDOW=1: the window way on Apple silicon too (ImageRenderer draws a
+        // yellow "can't draw" box over the open panel on some macOS versions)
+        let viaWindow: Bool = ProcessInfo.processInfo.environment["DI_SNAPSHOT_WINDOW"] != nil
         #if arch(arm64)
-        let renderer = ImageRenderer(content: view)
-        renderer.scale = 2
-        return renderer.nsImage?.pngData()
-        #else
+        if !viaWindow {
+            let renderer = ImageRenderer(content: view)
+            renderer.scale = 2
+            return renderer.nsImage?.pngData()
+        }
+        #endif
+        do {
         Theme.noGPU = true
         let size = NotchController.windowSize
         let host = NSHostingView(rootView: view)
@@ -247,7 +280,7 @@ enum Snapshot {
         rep.size = host.bounds.size
         host.cacheDisplay(in: host.bounds, to: rep)
         return rep.representation(using: .png, properties: [:])
-        #endif
+        }
     }
 
     /// Every mood of Mây, big, at four moments each (to check the drawing and the movement).

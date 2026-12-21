@@ -92,7 +92,9 @@ struct Palette: Equatable, Hashable {
         return Palette(colours: parts.map { c in
             let hue = c.s > 0.12 ? c.h : fallbackHue
             let sat = min(1, max(0.62, c.s * 1.25))
-            let light = min(0.46, max(0.26, c.l * 0.75))
+            // capped low (was up to 0.46): a light cover gave a backdrop bright enough to wash
+            // out the white text; the colour stays, its brightness doesn't
+            let light = min(0.34, max(0.2, c.l * 0.65))
             return RGB.hsl(hue, sat, light)
         })
     }
@@ -219,10 +221,11 @@ struct AmbientBackdrop: View {
                         }
                         .id(Int(w) * 10_000 + Int(h))   // a new size draws afresh
                     }
-                    // darker at the top and bottom so text stays readable on any cover
-                    LinearGradient(stops: [.init(color: .black.opacity(0x4D / 255.0), location: 0),
-                                           .init(color: .black.opacity(0x29 / 255.0), location: 0.4),
-                                           .init(color: .black.opacity(0x6B / 255.0), location: 1)],
+                    // a thin dark veil over all of it, darker at the top (status row) and bottom,
+                    // so text and icons stay clear on any cover
+                    LinearGradient(stops: [.init(color: .black.opacity(0.46), location: 0),
+                                           .init(color: .black.opacity(0.30), location: 0.4),
+                                           .init(color: .black.opacity(0.52), location: 1)],
                                    startPoint: .top, endPoint: .bottom)
                 }
                 .id(palette)                                     // a new song fades in over the old one

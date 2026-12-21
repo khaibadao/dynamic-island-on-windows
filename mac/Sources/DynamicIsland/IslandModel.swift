@@ -4,12 +4,17 @@ import Combine
 import IslandCore
 
 enum IslandTab: String, CaseIterable, Identifiable {
-    case music, focus, clipboard, deadlines, schedule
+    case music, focus, notifications, clipboard, deadlines, schedule
     var id: String { rawValue }
+    /// In the side bar (Thông báo only while banners are read, as on Windows' order).
+    static var visible: [IslandTab] {
+        Store.shared.s.mirrorBanners ? allCases : allCases.filter { $0 != .notifications }
+    }
     var title: String {
         switch self {
         case .music: return "Nhạc"
         case .focus: return "Trồng cây"
+        case .notifications: return "Thông báo"
         case .clipboard: return "Copy"
         case .deadlines: return "Hạn chót"
         case .schedule: return "Lịch học"
@@ -19,6 +24,7 @@ enum IslandTab: String, CaseIterable, Identifiable {
         switch self {
         case .music: return "music.note"
         case .focus: return "leaf.fill"
+        case .notifications: return "bell.fill"
         case .clipboard: return "doc.on.clipboard"
         case .deadlines: return "calendar.badge.clock"
         case .schedule: return "calendar"
@@ -28,6 +34,7 @@ enum IslandTab: String, CaseIterable, Identifiable {
         switch self {
         case .music: return Theme.music
         case .focus: return Theme.focus
+        case .notifications: return Theme.notifications
         case .clipboard: return Theme.clipboard
         case .deadlines: return Theme.deadlines
         case .schedule: return Theme.schedule
@@ -47,6 +54,9 @@ struct IslandAlert: Identifiable, Equatable {
     /// A tree as the picture (Trồng cây messages).
     var tree: TreeKind?
     var treeDead = false
+    /// Another app's notification (read off macOS's banner): its app and icon.
+    var app: String?
+    var appIcon: NSImage?
     /// Stays until you look (open the panel) and plays a sound: a class starting, under an hour
     /// to a deadline, an exam today.
     var urgent = false
@@ -85,6 +95,8 @@ final class IslandModel: ObservableObject {
     let focus = FocusService()
     let deadlines = DeadlineService()
     let schedule = ScheduleService()
+    /// Other apps' banners, read with Accessibility and shown here instead (Windows' island).
+    let notifications = NotificationMirror()
     /// The small floating card while a tree grows.
     var focusWidget: FocusWidget?
     @Published var quickTimer: QuickTimerState?
@@ -105,6 +117,8 @@ final class IslandModel: ObservableObject {
     @Published var bellyUp = false
     /// A video call (camera on): Mây sits still, lighter effects.
     @Published var inCall = false
+    /// Something from Copy is being dragged out of the panel (it stays open until the drop).
+    var draggingOut = false
     /// The pointer is over a row that scrolls sideways itself (no tab swipe there).
     var sidewaysScrollHere = false
     /// Time left on the tree / break a second ago (for "còn 5 phút").
@@ -119,8 +133,15 @@ final class IslandModel: ObservableObject {
         if pop != nil { return notchSize.width + popExtra }
         // a paused song alone leaves the notch bare
         let busy: Bool = music.track?.playing == true || focus.running || focus.onBreak || quickTimer != nil
-        return notchSize.width + (alert != nil ? max(360, busyExtra) : busy ? busyExtra : 0)
+        return notchSize.width + (busy ? busyExtra : 0)
     }
+
+    /// The message hangs under the pill as its own bubble (it drops out of the notch as a dot,
+    /// then spreads to both sides).
+    var alertBubbleWidth: CGFloat { max(380, collapsedWidth + 40) }
+    static let alertBubbleHeight: CGFloat = 62
+    /// The dot it starts as and folds back into.
+    static let alertDot: CGFloat = 34
 
     /// The pill grows so each side of the notch fits what it shows (nothing slips under the
     /// notch): left the leaf / stopwatch / music note, right the time and the sound bars.
@@ -164,8 +185,9 @@ final class IslandModel: ObservableObject {
     var hasProgress: Bool {
         focus.running || focus.onBreak || quickTimer != nil || (music.track?.playing == true && (music.track?.duration ?? 0) > 0)
     }
-    /// The Windows panel's content MinHeight (128) plus the music row's margins.
-    static let minContentHeight: CGFloat = 132
+    /// Tall enough for the side bar (6 tabs × 24 + gaps + 2 on top ≈ 157) with room under it, so
+    /// the last icon never sits on the panel's bottom edge.
+    static let minContentHeight: CGFloat = 164
     static let maxContentHeight: CGFloat = 330
     /// Windows: 620 wide; height = padding 10 + status row + 6 + content + 12. On a Mac the
     /// status row is the notch band, so the top padding is part of it.
@@ -218,6 +240,13 @@ final class IslandModel: ObservableObject {
     func start() {
         music.start()
         clipboard.start()
+        notifications.onNew = { [weak self] n, icon in
+            guard let self, !self.expanded else { return }
+            self.show(IslandAlert(title: n.title, subtitle: n.body.isEmpty ? n.app : n.body, symbol: "bell.fill",
+                                  tint: Theme.notifications, tab: .notifications, app: n.app, appIcon: icon))
+        }
+        notifications.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &bag)
+        notifications.start()
         focus.onFinished = { [weak self] session in
             guard let self else { return }
             let after = self.focus.focusedHours, before = after - Double(session.minutes) / 60
@@ -344,18 +373,53 @@ final class IslandModel: ObservableObject {
 
     /// A message on the island. Shown 8 s (was 4.5 s, easy to miss); urgent ones stay until
     /// you open the panel (10 minutes at most), ring once and get through Không làm phiền.
+    /// Any of them waits while the pointer is on it and goes with a two-finger swipe right.
     func alert(title: String, subtitle: String, symbol: String, tint: Color = .white, tab: IslandTab? = nil, bypassDnd: Bool = false,
                tree: TreeKind? = nil, treeDead: Bool = false, urgent: Bool = false) {
         if Store.shared.s.doNotDisturb && !bypassDnd && !urgent { return }
         DispatchQueue.main.async {
-            withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) {
-                self.alert = IslandAlert(title: title, subtitle: subtitle, symbol: symbol, tint: tint, tab: tab, tree: tree, treeDead: treeDead, urgent: urgent)
-            }
-            if urgent { NSSound(named: "Ping")?.play() }
-            self.alertTimer?.invalidate()
-            self.alertTimer = Timer.scheduledTimer(withTimeInterval: urgent ? 600 : 8, repeats: false) { [weak self] _ in
-                withAnimation(.spring(response: 0.42, dampingFraction: 0.85)) { self?.alert = nil }
-            }
+            self.show(IslandAlert(title: title, subtitle: subtitle, symbol: symbol, tint: tint, tab: tab, tree: tree, treeDead: treeDead, urgent: urgent))
+        }
+    }
+
+    /// Drops out of the notch as a dot, then spreads to both sides. Shown 2 s like on Windows
+    /// (urgent ones stay); the pointer on it keeps it, leaving gives it 0.6 s more.
+    func show(_ a: IslandAlert) {
+        let fresh: Bool = alert == nil
+        alertDrag = 0
+        if fresh { alertOpen = false }
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.72)) { alert = a }
+        let id = a.id
+        DispatchQueue.main.asyncAfter(deadline: .now() + (fresh ? 0.2 : 0)) { [weak self] in
+            guard let self, self.alert?.id == id else { return }
+            withAnimation(.spring(response: 0.42, dampingFraction: 0.74)) { self.alertOpen = true }
+        }
+        if a.urgent { NSSound(named: "Ping")?.play() }
+        alertLeft = a.urgent ? 600 : 2.6
+        if !alertHeld { startAlertTimer() }
+    }
+
+    /// Back into a dot, then up into the notch.
+    func foldAlert() {
+        guard let id = alert?.id else { return }
+        alertTimer?.invalidate()
+        withAnimation(.easeIn(duration: 0.18)) { alertOpen = false }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.17) { [weak self] in
+            guard let self, self.alert?.id == id else { return }
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { self.alert = nil }
+            self.alertDrag = 0
+        }
+    }
+
+    /// A click on the message: another app's notification opens that app (Windows: opens the
+    /// page it came from); the island's own open the panel on their tab.
+    func tapAlert() {
+        guard let a = alert else { return }
+        if let app = a.app {
+            foldAlert()
+            notifications.open(app: app)
+        } else {
+            expanded = true
         }
     }
 
@@ -363,6 +427,74 @@ final class IslandModel: ObservableObject {
     func dismissAlert() {
         alertTimer?.invalidate()
         withAnimation(.spring(response: 0.42, dampingFraction: 0.85)) { alert = nil }
+    }
+
+    // ── Hover to hold, swipe right to put away ──
+
+    /// How far the message has been pushed to the right by two fingers (0 = in place).
+    @Published var alertDrag: CGFloat = 0
+    /// false: still (or again) the dot; true: spread out with the message showing.
+    @Published var alertOpen = true
+    /// The pointer is over the message: it stays and doesn't count down.
+    private(set) var alertHeld = false
+    /// Seconds still to show when the pointer leaves.
+    private var alertLeft: TimeInterval = 8
+    private var alertEnds = Date()
+    /// Past this the message goes when the fingers lift.
+    static let swipeAwayAt: CGFloat = 120
+
+    private func startAlertTimer() {
+        alertTimer?.invalidate()
+        alertEnds = Date().addingTimeInterval(alertLeft)
+        alertTimer = Timer.scheduledTimer(withTimeInterval: alertLeft, repeats: false) { [weak self] _ in
+            self?.foldAlert()
+        }
+    }
+
+    /// Pointer over the message (true) or gone from it (false). Leaving gives it 0.6 s more (Windows).
+    func holdAlert(_ on: Bool) {
+        if on == alertHeld { return }
+        alertHeld = on
+        guard alert != nil else { return }
+        if on {
+            alertTimer?.invalidate()
+            alertLeft = max(0, alertEnds.timeIntervalSinceNow)
+        } else {
+            alertLeft = alert?.urgent == true ? max(alertLeft, 2) : 0.6
+            startAlertTimer()
+        }
+    }
+
+    /// Fingers moving on the trackpad over the message: it follows them to the right only.
+    func dragAlert(by dx: CGFloat) {
+        guard alert != nil else { return }
+        let was = alertDrag
+        alertDrag = max(0, alertDrag + dx)
+        // a light tick on the trackpad when it's far enough to go
+        if (was < Self.swipeAwayAt) != (alertDrag < Self.swipeAwayAt) {
+            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        }
+    }
+
+    /// Fingers lifted: far enough (or flicked) → it flies off to the right, else it springs back.
+    func endAlertDrag(flick: Bool) {
+        guard alert != nil else { return }
+        if alertDrag >= Self.swipeAwayAt || (flick && alertDrag > 24) {
+            swipeAlertAway()
+        } else {
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.62)) { alertDrag = 0 }
+        }
+    }
+
+    /// Off to the right and fading, then the pill draws back in to the notch.
+    func swipeAlertAway() {
+        guard let gone = alert?.id, alertDrag < 400 else { return }   // already on its way
+        alertTimer?.invalidate()
+        withAnimation(.easeIn(duration: 0.2)) { alertDrag = 420 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) { [weak self] in
+            guard let self, self.alert?.id == gone else { return }
+            self.foldAlert()
+        }
     }
 
     /// "Còn 5 phút" while a tree grows and before a break ends.

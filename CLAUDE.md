@@ -5,7 +5,7 @@ a former coder, so technical explanations are fine, but keep replies short and c
 
 This repo is his fork `khaibadao/dynamic-island-on-windows`. It holds two apps:
 - **Windows** (root folder): WPF / .NET 8. Stable is v2.9.0. He shares it with friends via GitHub Releases.
-- **Mac** (`mac/`): SwiftUI. Current version is in `mac/VERSION` (0.2.0-beta.9 when this was written). He
+- **Mac** (`mac/`): SwiftUI. Current version is in `mac/VERSION` (0.2.0-beta.10 when this was written). He
   runs it on a MacBook Pro M1 Pro (a real notch). Most current work is here.
 
 ## His command workflow (follow it exactly)
@@ -48,12 +48,18 @@ swift test --filter IslandCoreTests   # 28 tests, must pass
 ./build.sh                      # release build → /Applications/DynamicIsland.app, then opens it
 ```
 
+- **This Mac has only the Command Line Tools on the macOS 27 SDK**: there `@State` is a macro whose
+  plugin ships only with full Xcode, so a plain build fails in files nobody touched. Build with
+  `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk ./build.sh`. XCTest is missing too,
+  so `swift test` can't run here: CI runs the tests.
 - `build.sh` bundles mediaremote-adapter at commit `9e9dcbe4f05e322a35e818c256b3e960c3a74f28`, signs
   ad-hoc, and replaces the installed app.
 - Logs: run `/Applications/DynamicIsland.app/Contents/MacOS/DynamicIsland` from a terminal to see output.
 - Picture mode (no GPU needed):
   - `DynamicIsland --snapshot <dir> list` lists the scenes.
   - `DynamicIsland --snapshot <dir> <scene>` renders one scene to a PNG (980×440).
+  - On this Mac, `ImageRenderer` paints a yellow "can't draw" box over the open panel: set
+    `DI_SNAPSHOT_WINDOW=1` to render through an off-screen window instead.
   - Scenes and parts are defined in `Snapshot.swift`.
 
 ### Layout
@@ -82,6 +88,8 @@ swift test --filter IslandCoreTests   # 28 tests, must pass
     - classes: 30 / 10 / 0 min, plus 7:00 today and 20:00 tomorrow.
   - `ClipboardService.swift`, `ClipboardTab.swift`: Copy (AES-GCM, key in Keychain).
   - `Ambient.swift`: music-coloured backdrop (`Palette.rich`). `Cat.swift`: Mây, the cat in the panel header.
+  - `NotificationMirror.swift`, `NotificationsTab.swift`: other apps' notifications. Reads macOS's banners through Accessibility, shows them on the island, closes the banner (`mirrorBanners`, `mutedApps`). Text is in memory only. The first banners' AX *shape* (no text) goes to `~/Library/Application Support/DynamicIsland/banner-shape.log`. Read it if mirroring breaks after a macOS update. Ad-hoc builds lose the Accessibility grant: toggle it off and on.
+  - Messages (`IslandView.AlertBubble`): a dot drops out of the notch, then spreads into a bubble under the pill. Shown 2.6 s; hover holds it; leaving gives 0.6 s; a two-finger swipe right flings it away (`NotchController.swipeOnAlert`).
   - `Updater.swift`: in-app updates from GitHub tags `mac-v…`, with SHA-256 check. `SettingsWindow.swift`, `Presence.swift` (full screen / camera).
 - `Support/Info.plist` (`__VERSION__` is replaced at build). `RELEASE_NOTES.md` is the release body (Vietnamese).
 
@@ -125,14 +133,16 @@ swift test --filter IslandCoreTests   # 28 tests, must pass
 - Backdrop follows the song's colours, made deep and saturated (`Palette.rich`), on every tab.
 - No message when the song changes. Messages are big and stay 8 s; urgent ones stay until the panel opens and play a sound.
 - Tab hover: each tab's own colour.
-- Windows-only things the Mac can't do: notifications tab, per-app volume, hiding duplicate banners.
+- Windows-only things the Mac can't do: per-app volume. (Notifications tab and hiding duplicate banners now exist on the Mac through Accessibility.)
+- Messages are short like on Windows (about 2 s), drop out of the notch as a dot and spread sideways; a two-finger swipe right dismisses any of them, urgent ones included.
+- Windows: **Cỡ tai thỏ** in the tray menu (auto by screen width, or 0.9 / 1 / 1.15 / 1.3), done as one `LayoutTransform` on `SizeRoot`.
 
-## Pending (as of 2026-12-14)
+## Pending (as of 2026-12-21)
 
-- Waiting for his feedback on beta.9 from the real Mac:
-  - Does the top-edge open and fade feel right?
-  - Do the real sound bars match the music? Was the audio permission granted?
-  - Does **Kiểm tra cập nhật → Cập nhật ngay** actually install and reopen? This has never been confirmed.
+- Released Mac 0.2.0-beta.10 and Windows 2.10.0-beta.2. Waiting for his feedback:
+  - Mac: banner mirroring on the real Mac (it was never tested with real banners: no Accessibility in the shell). The drop-and-spread message. Widget drag and fade. Clipboard grid and drag-out.
+  - Windows: Cỡ tai thỏ, including whether Tự động picks well on friends' screens. The image grid. Both were written without a Windows build here.
+- Not done: scaling the separate Windows notification island (IslandWindow) with Cỡ tai thỏ.
 - Proposals he hasn't picked yet:
   - next class countdown on the pill;
   - urgent deadline on the pill;

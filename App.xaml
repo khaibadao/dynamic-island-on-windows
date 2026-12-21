@@ -23,6 +23,13 @@
                                   ToolTip="Bỏ tích để trả lại banner thông báo của Windows (nhớ làm trước khi xoá app nếu cài bằng lệnh)"/>
                         <MenuItem Header="Mèo đi dạo" Tag="maywalk" IsCheckable="True" Click="MayWalkToggle_Click"/>
                         <MenuItem Header="Ẩn khi toàn màn hình" Tag="fullscreen" IsCheckable="True" Click="FullscreenToggle_Click"/>
+                        <MenuItem Header="Cỡ tai thỏ" Tag="notchsize">
+                            <MenuItem Header="Tự động (theo màn hình)" Tag="auto" IsCheckable="True" Click="NotchSize_Click"/>
+                            <MenuItem Header="Nhỏ" Tag="small" IsCheckable="True" Click="NotchSize_Click"/>
+                            <MenuItem Header="Vừa" Tag="normal" IsCheckable="True" Click="NotchSize_Click"/>
+                            <MenuItem Header="Lớn" Tag="large" IsCheckable="True" Click="NotchSize_Click"/>
+                            <MenuItem Header="Rất lớn" Tag="xlarge" IsCheckable="True" Click="NotchSize_Click"/>
+                        </MenuItem>
                         <MenuItem Header="Loang màu" Tag="ambient">
                             <MenuItem Header="Đầy đủ (nốt nhạc trôi)" Tag="full" IsCheckable="True" Click="Ambient_Click"/>
                             <MenuItem Header="Nhẹ (đứng yên, không trôi)" Tag="light" IsCheckable="True" Click="Ambient_Click"/>
